@@ -134,3 +134,58 @@ EQBC EQUITY BANK LTD CUSTODY
     expect(result.holdings.length).toBe(4);
   });
 });
+
+describe('parseCdscStatement - movements', () => {
+  const block = (lines: string[]) => `
+Acount No: 1
+Statement of Account between 01-JUL-26 and 31-JUL-26
+KPLCO0000 [ KPLC LTD ] [ ORDINARY ]
+EQBC EQUITY BANK LTD CUSTODY
+${lines.join('\n')}
+`;
+
+  it('reads sales and purchases from how the running balance moved, and marks a balanced block consistent', () => {
+    const r = parseCdscStatement(
+      block([
+        '01-JUL-26 Balance Brought Forward 5000',
+        '2026-07-14 Sale 1000 4000',
+        '2026-07-20 Purchase 250 4250',
+        '31-JUL-26 Balance Carried Forward 4250',
+      ]),
+    );
+    const [l] = r.ledgers;
+    expect(l).toMatchObject({ ticker: 'KPLC', cdaCode: 'EQBC', opening: 5000, closing: 4250, consistent: true });
+    expect(l.movements.map((m) => [m.kind, m.quantity, m.balanceAfter])).toEqual([
+      ['SELL', 1000, 4000],
+      ['BUY', 250, 4250],
+    ]);
+    expect(l.movements[0].date.toISOString().slice(0, 10)).toBe('2026-07-14');
+  });
+
+  it('is consistent with no movements when the balance did not change', () => {
+    const [l] = parseCdscStatement(block(['01-JUL-26 Balance Brought Forward 700', '31-JUL-26 Balance Carried Forward 700'])).ledgers;
+    expect(l).toMatchObject({ consistent: true, movements: [] });
+  });
+
+  it('marks a block inconsistent when the balances do not add up to the closing balance', () => {
+    const [l] = parseCdscStatement(block(['01-JUL-26 Balance Brought Forward 5000', '2026-07-14 Sale 1000 4000', '31-JUL-26 Balance Carried Forward 4200'])).ledgers;
+    expect(l.consistent).toBe(false);
+  });
+
+  it('marks a block inconsistent when the wording disagrees with the direction the balance moved', () => {
+    const [l] = parseCdscStatement(block(['01-JUL-26 Balance Brought Forward 5000', '2026-07-14 Sale 1000 6000', '31-JUL-26 Balance Carried Forward 6000'])).ledgers;
+    expect(l.consistent).toBe(false);
+  });
+
+  it('reports a movement that is neither a sale nor a purchase as OTHER, and keeps the ledger consistent', () => {
+    const [l] = parseCdscStatement(block(['01-JUL-26 Balance Brought Forward 100', '2026-07-05 Bonus Issue 50 150', '31-JUL-26 Balance Carried Forward 150'])).ledgers;
+    expect(l.movements).toMatchObject([{ kind: 'OTHER', particulars: 'Bonus Issue', quantity: 50 }]);
+    expect(l.consistent).toBe(true);
+  });
+
+  it('does not treat a dividend line as a movement', () => {
+    const r = parseCdscStatement(block(['01-JUL-26 Balance Brought Forward 1000', '2026-07-14 Dividend 4500', '31-JUL-26 Balance Carried Forward 1000']));
+    expect(r.ledgers[0].movements).toEqual([]);
+    expect(r.dividends).toHaveLength(1);
+  });
+});

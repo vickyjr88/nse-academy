@@ -49,10 +49,17 @@ export class JournalService {
       where: { userId, brokerId, ticker },
       orderBy: { tradeDate: 'asc' },
     });
+    const current = await this.prisma.holding.findUnique({ where: { userId_brokerId_ticker: { userId, brokerId, ticker } } });
 
-    let quantity = 0;
-    let totalCost = 0;
-    let costedQuantity = 0;
+    // Shares held before the first recorded trade (set by a statement import) start the replay, at their cost.
+    const openingQuantity = current?.openingQuantity ?? 0;
+    const openingCost = current?.openingCost ?? null;
+    let quantity = openingQuantity;
+    let totalCost = openingQuantity > 0 && openingCost != null ? openingQuantity * openingCost : 0;
+    let costedQuantity = openingQuantity > 0 && openingCost != null ? openingQuantity : 0;
+    // The member's own trades make this holding theirs, so a later statement must not zero it. A holding built only from
+    // statement trades stays a statement holding.
+    const source = trades.some((t) => t.source === 'MANUAL') ? 'MANUAL' : (current?.source ?? 'MANUAL');
     const sellTradeIds: string[] = [];
     const gainRows: {
       tradeId: string;
@@ -61,6 +68,7 @@ export class JournalService {
       costBasisKes: number;
       realizedGainKes: number;
       tradeDate: Date;
+      estimated: boolean;
     }[] = [];
 
     for (const t of trades) {
@@ -81,6 +89,7 @@ export class JournalService {
           costBasisKes,
           realizedGainKes: proceedsKes - costBasisKes,
           tradeDate: t.tradeDate,
+          estimated: t.source === 'CDSC_IMPORT' || openingQuantity > 0,
         });
 
         quantity -= t.quantity;
@@ -93,7 +102,7 @@ export class JournalService {
 
     await this.prisma.holding.upsert({
       where: { userId_brokerId_ticker: { userId, brokerId, ticker } },
-      update: { quantity, avgCost, costSource: avgCost != null ? 'TRADES' : null, costDate: avgCost != null ? new Date() : null, companyName: companyName ?? undefined },
+      update: { quantity, avgCost, costSource: avgCost != null ? 'TRADES' : null, costDate: avgCost != null ? new Date() : null, companyName: companyName ?? undefined, source },
       create: {
         userId,
         brokerId,
@@ -103,6 +112,7 @@ export class JournalService {
         avgCost,
         costSource: avgCost != null ? 'TRADES' : null,
         costDate: avgCost != null ? new Date() : null,
+        source,
       },
     });
 
@@ -118,6 +128,7 @@ export class JournalService {
           costBasisKes: g.costBasisKes,
           realizedGainKes: g.realizedGainKes,
           tradeDate: g.tradeDate,
+          estimated: g.estimated,
           companyName: companyName ?? undefined,
         },
         create: {
@@ -131,6 +142,7 @@ export class JournalService {
           costBasisKes: g.costBasisKes,
           realizedGainKes: g.realizedGainKes,
           tradeDate: g.tradeDate,
+          estimated: g.estimated,
         },
       });
     }
@@ -440,11 +452,15 @@ export class JournalService {
     let fallbackBroker = await this.prisma.broker.findUnique({ where: { name: 'Other / Not listed' } });
 
     let holdingsRead = 0;
+    // What this statement lists, per custodian. Only these custodians are brought up to date below.
+    const listed = new Map<string, Set<string>>();
     for (const h of parsed.holdings) {
       const broker = brokerByCda.get(h.cdaCode) ?? fallbackBroker;
       if (!broker) continue;
 
       const ticker = h.ticker.toUpperCase().trim();
+      if (!listed.has(broker.id)) listed.set(broker.id, new Set());
+      listed.get(broker.id)!.add(ticker);
       const existing = await this.prisma.holding.findUnique({
         where: { userId_brokerId_ticker: { userId, brokerId: broker.id, ticker } },
       });
@@ -466,11 +482,27 @@ export class JournalService {
           companyName: h.companyName,
           quantity: h.closingBalance,
           avgCost: null,
+          source: 'STATEMENT',
           ...costFields,
         },
       });
       holdingsRead += 1;
     }
+
+    // A holding an earlier statement created that this one no longer lists was sold or transferred out: set it to zero
+    // (the row and its cost history stay). Only custodians this statement covers, and only holdings a statement created,
+    // so positions kept by hand (Ziidi Trader, which is not on a CDSC statement) and other custodians are left alone.
+    const zeroed = await this.prisma.$transaction(
+      [...listed.entries()].map(([brokerId, tickers]) =>
+        this.prisma.holding.updateMany({
+          where: { userId, brokerId, source: 'STATEMENT', quantity: { gt: 0 }, ticker: { notIn: [...tickers] } },
+          data: { quantity: 0 },
+        }),
+      ),
+    );
+    const holdingsZeroed = zeroed.reduce((n, r) => n + r.count, 0);
+
+    const trades = await this.recordStatementTrades(userId, parsed, brokerByCda, fallbackBroker);
 
     // Dividend-line parsing is best-effort - the real CDSC line format is
     // unconfirmed (see statement-parser.ts). Never let it fail the import.
@@ -521,9 +553,131 @@ export class JournalService {
     });
 
     this.logger.log(
-      `Imported statement for user ${userId}: ${holdingsRead} holdings, ${dividendsRead} dividends`,
+      `Imported statement for user ${userId}: ${holdingsRead} holdings, ${holdingsZeroed} zeroed, ${trades.recorded} trades recorded, ${dividendsRead} dividends`,
     );
-    return record;
+    return { ...record, holdingsZeroed, trades };
+  }
+
+  /**
+   * Finds the Sale / Purchase lines on a statement and records them as trades, so a re-upload also brings the trade journal
+   * up to date. The statement carries quantities but never prices, so each trade is priced from the last recorded market
+   * price on or before its day and flagged as an estimate (source CDSC_IMPORT, and the realized gain it creates is
+   * marked estimated). Safe to repeat: a line already recorded is recognised by its statementKey, and a line that matches a
+   * trade the member typed in themselves (same custodian, stock, day, side and quantity) is left to that trade.
+   * Only blocks whose balances add up are used; the rest are reported, not guessed at.
+   */
+  private async recordStatementTrades(
+    userId: string,
+    parsed: ReturnType<typeof parseCdscStatement>,
+    brokerByCda: Map<string | null, { id: string; feePercent: number }>,
+    fallbackBroker: { id: string; feePercent: number } | null,
+  ) {
+    const out = {
+      recorded: 0,
+      alreadyRecorded: 0,
+      matchedYours: 0,
+      /** Lines found but not recorded because no market price exists for that day or earlier. */
+      notPriced: [] as { ticker: string; date: string; side: string; quantity: number }[],
+      /** Movements that are not a plain sale or purchase (transfers, bonus issues, allotments): never recorded. */
+      otherMovements: [] as { ticker: string; date: string; particulars: string; quantity: number }[],
+      /** Stocks whose lines do not add up to the statement's balances: nothing was recorded for them. */
+      unreadable: [] as string[],
+      /** Stocks where the trades already in the journal disagree with the statement, so the holding keeps the statement's balance. */
+      outOfStep: [] as string[],
+    };
+    const claimed = new Set<string>();
+    const touched = new Map<string, { brokerId: string; ticker: string; closing: number }>();
+
+    for (const ledger of parsed.ledgers ?? []) {
+      const broker = brokerByCda.get(ledger.cdaCode) ?? fallbackBroker;
+      if (!broker) continue;
+      const ticker = ledger.ticker.toUpperCase().trim();
+      const dealings = ledger.movements.filter((m) => m.kind !== 'OTHER');
+      for (const m of ledger.movements.filter((x) => x.kind === 'OTHER')) {
+        out.otherMovements.push({ ticker, date: m.date.toISOString().slice(0, 10), particulars: m.particulars || 'Unlabelled movement', quantity: m.quantity });
+      }
+      // Every listed holding is anchored to the statement below (even with no movements), so a trade typed by hand never drifts it.
+      touched.set(`${broker.id}|${ticker}`, { brokerId: broker.id, ticker, closing: ledger.closing });
+      if (dealings.length === 0) continue;
+      if (!ledger.consistent) {
+        out.unreadable.push(ticker);
+        continue;
+      }
+
+      for (const m of dealings) {
+        const day = m.date.toISOString().slice(0, 10);
+        const side = m.kind as 'BUY' | 'SELL';
+        const key = [ledger.cdaCode, ticker, day, side, m.quantity, m.balanceAfter].join('|');
+
+        if (await this.prisma.trade.findFirst({ where: { userId, statementKey: key }, select: { id: true } })) {
+          out.alreadyRecorded += 1;
+          continue;
+        }
+        const yours = await this.prisma.trade.findFirst({
+          where: {
+            userId,
+            brokerId: broker.id,
+            ticker,
+            side,
+            quantity: m.quantity,
+            statementKey: null,
+            tradeDate: { gte: m.date, lt: new Date(m.date.getTime() + 86_400_000) },
+            id: { notIn: [...claimed] },
+          },
+          select: { id: true },
+        });
+        if (yours) {
+          claimed.add(yours.id);
+          out.matchedYours += 1;
+          continue;
+        }
+        const price = await this.priceAtOrBefore(ticker, new Date(m.date.getTime() + 86_400_000 - 1));
+        if (!price) {
+          out.notPriced.push({ ticker, date: day, side, quantity: m.quantity });
+          continue;
+        }
+        const feesKes = (m.quantity * price.price * broker.feePercent) / 100;
+        await this.prisma.trade.create({
+          data: {
+            userId,
+            brokerId: broker.id,
+            ticker,
+            companyName: parsed.holdings.find((h) => h.ticker.toUpperCase().trim() === ticker)?.companyName,
+            side,
+            quantity: m.quantity,
+            pricePerShare: price.price,
+            feesKes,
+            totalKes: this.computeTotal(side, m.quantity, price.price, feesKes),
+            tradeDate: m.date,
+            notes: 'Found on your CDSC statement. The quantity is from the statement; the price is the last recorded market price on or before that day, so it is an estimate. Edit it to your contract-note price.',
+            source: 'CDSC_IMPORT',
+            statementKey: key,
+          },
+        });
+        out.recorded += 1;
+      }
+    }
+
+    // Anchor each listed holding that has trades: whatever the trades do not explain is the opening balance, so replaying
+    // them lands exactly on the statement's closing balance (plus any trade dated after the statement).
+    const periodEnd = parsed.periodEnd ? new Date(parsed.periodEnd.getTime() + 86_400_000) : null;
+    for (const t of touched.values()) {
+      const all = await this.prisma.trade.findMany({ where: { userId, brokerId: t.brokerId, ticker: t.ticker }, select: { side: true, quantity: true, tradeDate: true } });
+      if (all.length === 0) continue;
+      const net = all.filter((x) => !periodEnd || x.tradeDate < periodEnd).reduce((n, x) => n + (x.side === 'BUY' ? x.quantity : -x.quantity), 0);
+      const openingQuantity = t.closing - net;
+      if (openingQuantity < 0) {
+        out.outOfStep.push(t.ticker);
+        continue;
+      }
+      const holding = await this.prisma.holding.findUnique({ where: { userId_brokerId_ticker: { userId, brokerId: t.brokerId, ticker: t.ticker } } });
+      if (!holding) continue;
+      // The opening shares cost what the holding was already costed at (typed by the member, or the import estimate).
+      const openingCost = holding.openingQuantity > 0 && holding.openingCost != null ? holding.openingCost : holding.avgCost;
+      await this.prisma.holding.update({ where: { id: holding.id }, data: { openingQuantity, openingCost } });
+      await this.syncHolding(userId, t.brokerId, t.ticker, holding.companyName);
+    }
+    return out;
   }
 
   listStatementImports(userId: string) {

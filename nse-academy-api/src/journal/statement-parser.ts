@@ -1,7 +1,8 @@
 // Parses a CDSC "Statement of Account" PDF text dump into per-broker,
 // per-ticker closing balances. CDSC statements are custody ledgers: they show
 // share quantity movements per custodian/agent, not prices - so this only
-// recovers holdings (ticker, quantity, CDA code), never cost/price.
+// recovers holdings (ticker, quantity, CDA code) and the Sale/Purchase movements
+// between them, never cost/price.
 //
 // Statement layout (repeats per security x custodian block):
 //   HAFRO0000 [ HOME AFRICA ] [ ORDINARY ]
@@ -35,12 +36,37 @@ export interface ParsedDividend {
   paymentDate: Date | null;
 }
 
+/** One Sale / Purchase (or other) line of a security's ledger. The statement gives quantities and a running balance, never a price. */
+export interface ParsedMovement {
+  date: Date;
+  kind: 'BUY' | 'SELL' | 'OTHER';
+  /** The statement's own wording, e.g. "Sale". */
+  particulars: string;
+  quantity: number;
+  /** The running balance after this line, when the line carried one. */
+  balanceAfter: number | null;
+}
+
+/**
+ * One security x custodian block with its movements. `consistent` is true only when the balance brought forward, every
+ * movement and the balance carried forward add up, so trades are recorded from a block only when it can be trusted.
+ */
+export interface ParsedLedger {
+  ticker: string;
+  cdaCode: string;
+  opening: number | null;
+  closing: number;
+  consistent: boolean;
+  movements: ParsedMovement[];
+}
+
 export interface ParsedStatement {
   accountNo: string | null;
   periodStart: Date | null;
   periodEnd: Date | null;
   holdings: ParsedHolding[];
   dividends: ParsedDividend[];
+  ledgers: ParsedLedger[];
 }
 
 // PDF text extractors vary in how they space this layout out - pdfplumber
@@ -58,6 +84,8 @@ const PERIOD_LINE = /Statement of Account between\s+([\d-A-Za-z]+)\s+and\s+([\d-
 // Movement lines start with either a "YYYY-MM-DD" or "DD-MMM-YY(YY)" date.
 const MOVEMENT_DATE_LINE = /^(\d{4}-\d{2}-\d{2}|\d{1,2}-[A-Za-z]{3}-\d{2,4})\b/;
 const DIVIDEND_LINE = /Dividend.*?(-?[\d,]+(?:\.\d+)?)/i;
+const NUMBER = /-?[\d,]+(?:\.\d+)?/g;
+const toInt = (raw: string) => parseInt(raw.replace(/,/g, ''), 10);
 
 function parseStatementDate(raw: string): Date | null {
   // CDSC dates look like "01-JUL-26" or "31-JUL-26"
@@ -106,6 +134,11 @@ export function parseCdscStatement(text: string): ParsedStatement {
 
   const holdings: ParsedHolding[] = [];
   const dividends: ParsedDividend[] = [];
+  const ledgers: ParsedLedger[] = [];
+  let movements: ParsedMovement[] = [];
+  let opening: number | null = null;
+  let prevBalance: number | null = null;
+  let chainOk = true;
   let currentTicker: string | null = null;
   let currentCompany: string | null = null;
   let currentCda: string | null = null;
@@ -121,10 +154,23 @@ export function parseCdscStatement(text: string): ParsedStatement {
         custodianName: currentCustodian ?? currentCda,
         closingBalance: currentClosing,
       });
+      const last = movements.length ? movements[movements.length - 1].balanceAfter : opening;
+      ledgers.push({
+        ticker: currentTicker,
+        cdaCode: currentCda,
+        opening,
+        closing: currentClosing,
+        consistent: opening !== null && chainOk && last === currentClosing,
+        movements,
+      });
     }
     currentCda = null;
     currentCustodian = null;
     currentClosing = null;
+    movements = [];
+    opening = null;
+    prevBalance = null;
+    chainOk = true;
   }
 
   for (const line of lines) {
@@ -142,7 +188,11 @@ export function parseCdscStatement(text: string): ParsedStatement {
 
     const balMatch = line.match(BALANCE_LINE);
     if (balMatch) {
-      currentClosing = parseInt(balMatch[1].replace(/,/g, ''), 10);
+      currentClosing = toInt(balMatch[1]);
+      if (/Brought/i.test(line)) {
+        opening = currentClosing;
+        prevBalance = currentClosing;
+      }
       continue;
     }
 
@@ -165,6 +215,33 @@ export function parseCdscStatement(text: string): ParsedStatement {
       }
     }
 
+    // A Sale / Purchase (or any other) movement line, e.g. "2026-07-14 Sale 1000 4000": quantity, then the running balance.
+    // The size and direction come from how the balance moved, with the wording as a cross-check, because a text dump
+    // loses the Debit / Credit columns.
+    if (isMovementLine && currentCda) {
+      const dateMatch = line.match(/^(\d{4}-\d{2}-\d{2})\s+(.*)$/);
+      const date = dateMatch ? parseMovementDate(dateMatch[1]) : null;
+      if (dateMatch && date) {
+        const rest = dateMatch[2];
+        const particulars = (rest.match(/^([A-Za-z][A-Za-z/ -]*?)\s*(?=-?\d|$)/)?.[1] ?? '').trim();
+        const nums = rest.match(NUMBER) ?? [];
+        const balanceAfter = nums.length >= 2 ? toInt(nums[nums.length - 1] ?? '0') : null;
+        const worded: 'BUY' | 'SELL' | 'OTHER' = /^(sale|sell|sold)/i.test(particulars) ? 'SELL' : /^(purchase|buy|bought)/i.test(particulars) ? 'BUY' : 'OTHER';
+        let quantity = nums.length ? Math.abs(toInt(nums[0] ?? '0')) : 0;
+        if (balanceAfter !== null && prevBalance !== null) {
+          const delta = balanceAfter - prevBalance;
+          quantity = Math.abs(delta);
+          const moved = delta > 0 ? 'BUY' : delta < 0 ? 'SELL' : 'OTHER';
+          if (worded !== 'OTHER' && moved !== worded) chainOk = false;
+        } else {
+          chainOk = false;
+        }
+        movements.push({ date, kind: worded, particulars, quantity, balanceAfter });
+        prevBalance = balanceAfter;
+        continue;
+      }
+    }
+
     // A custodian/broker line follows the security header and precedes
     // balance lines, e.g. "EQBC EQUITY BANK LTD CUSTODY" or
     // "B12 AIB - AXYS AFRICA LIMITED". Skip lines already matched above
@@ -179,5 +256,5 @@ export function parseCdscStatement(text: string): ParsedStatement {
   }
   flush();
 
-  return { accountNo, periodStart, periodEnd, holdings, dividends };
+  return { accountNo, periodStart, periodEnd, holdings, dividends, ledgers };
 }

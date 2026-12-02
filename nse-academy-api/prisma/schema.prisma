@@ -282,6 +282,13 @@ model Holding {
   // the trade journal). costDate is the moment of the price/entry.
   costSource  String?
   costDate    DateTime?
+  // STATEMENT: created by a CDSC statement import, so the next statement may update or zero it. MANUAL: kept by the
+  // member through trades (Ziidi Trader and other holdings that are not on a CDSC statement); an import never zeroes it.
+  source      String   @default("MANUAL")
+  // Shares held before the first recorded trade and their cost per share. Set when a statement is imported, so replaying
+  // the trades (which only start at the statement's period) still ends on the statement's balance.
+  openingQuantity Int    @default(0)
+  openingCost     Float?
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
 
@@ -304,10 +311,13 @@ model Trade {
   totalKes      Float // quantity * pricePerShare (+/- feesKes depending on side)
   tradeDate     DateTime
   notes         String?
-  source        String        @default("MANUAL") // MANUAL | CDSC_IMPORT
+  source        String        @default("MANUAL") // MANUAL | CDSC_IMPORT (found on a statement; the price is an estimate)
+  // Identifies the statement line a CDSC_IMPORT trade came from, so re-uploading never records it twice. Null for manual trades.
+  statementKey  String?
   createdAt     DateTime      @default(now())
   gainRecord    RealizedGain?
 
+  @@unique([userId, statementKey])
   @@index([userId])
   @@index([userId, ticker])
 }
@@ -450,6 +460,8 @@ model RealizedGain {
   costBasisKes    Float // quantity * avgCost at time of sale
   realizedGainKes Float // proceedsKes - costBasisKes
   tradeDate       DateTime // denormalized from Trade.tradeDate for period queries
+  // True when the price or the cost came from an estimate (a trade found on a statement, or an estimated opening cost).
+  estimated       Boolean  @default(false)
   createdAt       DateTime @default(now())
 
   @@index([userId])

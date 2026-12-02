@@ -36,7 +36,9 @@ function make(opts: { existing?: Record<string, { avgCost: number | null; costSo
       }),
       update: jest.fn(({ data }: any) => Promise.resolve({ ...holdingRow, ...data })),
       findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     stockPrice: {
       findFirst: jest.fn(({ where }: any) => {
         const p = opts.prices?.[where.ticker];

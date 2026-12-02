@@ -200,7 +200,7 @@ export default async function CompanyDetailPage({ params }: Props) {
 
                 {bars && bars.data.length > 1 ? (
                   <div className="mb-10">
-                    <PriceHistory name={profile.company_name} ticker={profile.ticker} points={bars.data} repeatedDays={bars.repeatedDays} />
+                    <PriceHistory name={profile.company_name} ticker={profile.ticker} points={bars.data} repeatedDays={bars.repeatedDays} currency={bars.currency} />
                   </div>
                 ) : null}
 

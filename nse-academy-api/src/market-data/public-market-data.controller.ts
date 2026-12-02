@@ -1,6 +1,7 @@
 import { Controller, Get, Header, NotFoundException, Param, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MarketDataService } from './market-data.service';
+import { currencyFor, staleSince } from './quote-status';
 
 // Hyphens are in real codes, such as the Kenya Power preference shares KPLC-P4 and KPLC-P7.
 const TICKER = /^[A-Za-z0-9.-]{1,12}$/;
@@ -57,7 +58,7 @@ export class PublicMarketDataController {
     if (!TICKER.test(ticker)) throw new NotFoundException('Unknown ticker');
     const bars = await this.marketData.getDailyBars(ticker);
     if (!bars) throw new NotFoundException('No price history for this ticker');
-    return bars;
+    return { ...bars, currency: currencyFor(bars.ticker) };
   }
 
   @Get(':ticker')
@@ -67,6 +68,8 @@ export class PublicMarketDataController {
     if (!TICKER.test(ticker)) throw new NotFoundException('Unknown ticker');
     const latest = await this.marketData.getLatestPriceForTicker(ticker);
     if (!latest) throw new NotFoundException('No market data for this ticker');
+    // The feed stamps every code on every poll, so `updatedAt` is when we looked, not when the price last moved.
+    const priceDate = await this.marketData.getLastPriceDay(ticker);
     return {
       ticker: latest.ticker,
       name: latest.name,
@@ -74,6 +77,11 @@ export class PublicMarketDataController {
       change: latest.change,
       volume: latest.volume,
       updatedAt: latest.timestamp,
+      currency: currencyFor(latest.ticker),
+      /** The last day the price or volume moved (YYYY-MM-DD), or null when we hold no history. */
+      priceDate,
+      /** Set to that day when the price has not moved for over a week: a last recorded price, not a live one. */
+      staleSince: staleSince(priceDate, new Date()),
     };
   }
 }

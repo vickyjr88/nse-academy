@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { SITE_HOST } from "@/lib/seo";
 import { getStockProfileByTicker } from "@/lib/cms";
-import { getMarketQuote } from "@/lib/market-quote";
+import { currencyPrefix, getMarketQuote } from "@/lib/market-quote";
 
 export const alt = "NSE company profile - NSE Academy";
 export const size = { width: 1200, height: 630 };
@@ -12,7 +12,8 @@ export const revalidate = 300;
 export default async function Image({ params }: { params: Promise<{ ticker: string }> }) {
   const { ticker } = await params;
   const [profile, quote] = await Promise.all([getStockProfileByTicker(ticker.toUpperCase()), getMarketQuote(ticker)]);
-  const change = quote?.change ?? "";
+  const stale = Boolean(quote?.staleSince);
+  const change = stale ? "" : (quote?.change ?? "");
 
   return new ImageResponse(
     (
@@ -37,9 +38,9 @@ export default async function Image({ params }: { params: Promise<{ ticker: stri
         <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
           {quote ? (
             <div style={{ display: "flex", flexDirection: "column", background: "#064e3b", borderRadius: 16, padding: "14px 24px" }}>
-              <span style={{ fontSize: 18, color: "#a7f3d0" }}>Latest price</span>
+              <span style={{ fontSize: 18, color: "#a7f3d0" }}>{stale ? "Last recorded price" : "Latest price"}</span>
               <span style={{ fontSize: 34, fontWeight: 800, color: change.startsWith("-") ? "#f87171" : "#34d399" }}>
-                KSh {quote.price.toFixed(2)} {change}
+                {currencyPrefix(quote.currency)} {quote.price.toFixed(2)} {change}
               </span>
             </div>
           ) : null}

@@ -16,6 +16,8 @@ export interface DailyBars {
   data: DailyPoint[];
   /** Days left out because the feed only repeated the day before. */
   repeatedDays: number;
+  /** What the prices are in; absent from an older API, which means shillings. */
+  currency?: "KES" | "USD";
 }
 
 /** Every trading day we hold for a stock, or null on any failure: a missing chart must never break a company page. */

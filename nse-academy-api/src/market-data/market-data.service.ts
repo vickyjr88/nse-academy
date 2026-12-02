@@ -227,6 +227,12 @@ export class MarketDataService {
     return loadTickerDays(this.prisma, ticker);
   }
 
+  /** The last day a stock's price or volume moved (YYYY-MM-DD), or null when we hold no history for it. */
+  async getLastPriceDay(ticker: string): Promise<string | null> {
+    const days = await loadTickerDays(this.prisma, ticker);
+    return days?.data[days.data.length - 1]?.date ?? null;
+  }
+
   /** One close per trading day for a stock, oldest first, as far back as `days` and our records go. */
   async getDailyHistory(ticker: string, days: number): Promise<{ date: string; price: number }[]> {
     const t = ticker.toUpperCase();

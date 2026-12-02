@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatQuoteTime, type MarketQuote } from "@/lib/market-quote";
+import { formatQuoteDay, formatQuoteTime, type MarketQuote } from "@/lib/market-quote";
 
 type PriceData = MarketQuote;
 
@@ -54,6 +54,8 @@ export default function CompanyPriceWidget({ ticker, initial }: { ticker: string
 
   const isPositive = data.change.startsWith("+");
   const isNegative = data.change.startsWith("-");
+  // The feed re-stamps every code on every poll, so a price that has not moved for over a week is the last one on record.
+  const stale = data.staleSince ?? null;
 
   return (
     <div className="bg-[#0f172a] border border-slate-800 rounded-2xl p-6 shadow-2xl relative overflow-hidden group">
@@ -61,15 +63,16 @@ export default function CompanyPriceWidget({ ticker, initial }: { ticker: string
       
       <div className="flex justify-between items-end mb-4">
         <div>
-          <h3 className="text-slate-500 text-xs font-bold uppercase tracking-widest mb-1">Latest Share Price</h3>
+          <h3 className="text-slate-500 text-xs font-bold uppercase tracking-widest mb-1">{stale ? "Last Recorded Price" : "Latest Share Price"}</h3>
           <div className="flex items-baseline space-x-2">
             <span className="text-4xl font-extrabold text-white">
               {data.price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </span>
-            <span className="text-slate-400 text-sm font-medium">KES</span>
+            <span className="text-slate-400 text-sm font-medium">{data.currency === "USD" ? "USD" : "KES"}</span>
           </div>
         </div>
         
+        {!stale && (
         <div className={`flex items-center px-3 py-1.5 rounded-full text-xs font-bold ${
           isPositive ? "bg-emerald-500/10 text-emerald-400" : 
           isNegative ? "bg-rose-500/10 text-rose-400" : 
@@ -78,17 +81,26 @@ export default function CompanyPriceWidget({ ticker, initial }: { ticker: string
           <span className="mr-1">{isPositive ? "▲" : isNegative ? "▼" : ""}</span>
           {data.change}
         </div>
+        )}
       </div>
 
+      {stale && (
+        <p className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-200">
+          No new price since {formatQuoteDay(stale)}. This counter is suspended, delisted or trades very rarely, so this is the last price on record, not a live quote.
+        </p>
+      )}
+
       <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-800/50">
+        {!stale && (
         <div>
           <span className="block text-[10px] text-slate-500 uppercase tracking-widest font-bold">24h Volume</span>
           <span className="text-sm text-slate-200 font-medium">{data.volume}</span>
         </div>
-        <div className="text-right">
-          <span className="block text-[10px] text-slate-500 uppercase tracking-widest font-bold">Last Update</span>
+        )}
+        <div className={stale ? "col-span-2" : "text-right"}>
+          <span className="block text-[10px] text-slate-500 uppercase tracking-widest font-bold">{stale ? "Price From" : "Last Update"}</span>
           <span className="text-xs text-slate-400" suppressHydrationWarning>
-            {data.updatedAt ? `${formatQuoteTime(data.updatedAt)} EAT` : 'Just now'}
+            {stale ? formatQuoteDay(stale) : data.updatedAt ? `${formatQuoteTime(data.updatedAt)} EAT` : 'Just now'}
           </span>
         </div>
       </div>

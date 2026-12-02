@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { currencyPrefix } from "@/lib/market-quote";
 import { DailyPoint, PERIODS, Period, compact, fmtPct, fmtPrice, fullDay, monthYear, pickDays, priceAxis, shortDay, summarise } from "@/lib/price-history";
 
 const PRICE_H = 230;
@@ -13,7 +14,8 @@ const GREEN = "#047857";
  * A stock's closing price over a period the visitor picks, with the shares traded under it. Drawn as plain SVG: no chart
  * library, so it is light and the server already renders the figures a search engine reads.
  */
-export default function PriceHistory({ name, ticker, points, repeatedDays }: { name: string; ticker: string; points: DailyPoint[]; repeatedDays: number }) {
+export default function PriceHistory({ name, ticker, points, repeatedDays, currency }: { name: string; ticker: string; points: DailyPoint[]; repeatedDays: number; currency?: "KES" | "USD" }) {
+  const unit = currencyPrefix(currency);
   const [period, setPeriod] = useState<Period>("3M");
   const [hover, setHover] = useState<number | null>(null);
   const [width, setWidth] = useState(680);
@@ -69,7 +71,7 @@ export default function PriceHistory({ name, ticker, points, repeatedDays }: { n
         <div>
           <h2 id="price-history" className="text-xl font-bold text-gray-900">{name} share price history</h2>
           <p className="mt-1 text-sm text-gray-500">
-            Closing price on the NSE, in KSh. {s.days > 1 ? `From the ${shortDay(s.first.date)} close to the ${shortDay(s.last.date)} close.` : `Close on ${fullDay(s.last.date)}.`}
+            Closing price on the NSE, in {unit}. {s.days > 1 ? `From the ${shortDay(s.first.date)} close to the ${shortDay(s.last.date)} close.` : `Close on ${fullDay(s.last.date)}.`}
           </p>
         </div>
         <div role="group" aria-label="Period" className="inline-flex flex-wrap overflow-hidden rounded-lg border border-gray-200 text-sm font-semibold">
@@ -156,7 +158,7 @@ export default function PriceHistory({ name, ticker, points, repeatedDays }: { n
             style={{ left: Math.min(Math.max(x(hover) + 12, 0), width - 170) }}
           >
             <div className="text-gray-500">{fullDay(h.date)}</div>
-            <div className="text-base font-bold tabular-nums text-gray-900">KSh {fmtPrice(h.price)}</div>
+            <div className="text-base font-bold tabular-nums text-gray-900">{unit} {fmtPrice(h.price)}</div>
             <div className={`tabular-nums font-semibold ${h.changePct > 0 ? "text-emerald-700" : h.changePct < 0 ? "text-rose-600" : "text-gray-500"}`}>{fmtPct(h.changePct)} on the day</div>
             <div className="tabular-nums text-gray-500">{h.volume.toLocaleString("en-KE")} shares</div>
           </div>
@@ -165,8 +167,8 @@ export default function PriceHistory({ name, ticker, points, repeatedDays }: { n
 
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
         {[
-          ["Highest close", `KSh ${fmtPrice(s.high.price)}`, fullDay(s.high.date)],
-          ["Lowest close", `KSh ${fmtPrice(s.low.price)}`, fullDay(s.low.date)],
+          ["Highest close", `${unit} ${fmtPrice(s.high.price)}`, fullDay(s.high.date)],
+          ["Lowest close", `${unit} ${fmtPrice(s.low.price)}`, fullDay(s.low.date)],
           ["Average shares a day", compact(s.avgVolume), `Over ${s.days} trading day${s.days === 1 ? "" : "s"}`],
           ["Change", `${s.change > 0 ? "+" : ""}${s.change.toFixed(2)} (${fmtPct(s.changePct)})`, PERIODS.find((p) => p.value === period)!.long],
         ].map(([k, v, note]) => (
@@ -185,7 +187,7 @@ export default function PriceHistory({ name, ticker, points, repeatedDays }: { n
             <thead className="sticky top-0 bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
               <tr>
                 <th className="px-3 py-2">Day</th>
-                <th className="px-3 py-2 text-right">Close (KSh)</th>
+                <th className="px-3 py-2 text-right">Close ({unit})</th>
                 <th className="px-3 py-2 text-right">On the day</th>
                 <th className="px-3 py-2 text-right">Shares traded</th>
               </tr>

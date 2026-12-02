@@ -43,7 +43,7 @@ export default function CompanyPriceWidget({ ticker, initial }: { ticker: string
     );
   }
 
-  if (error || !data) {
+  if (error || !data || !(data.price > 0)) {
     return (
       <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-6">
         <div className="text-rose-400 text-sm font-medium">Market Data Unavailable</div>

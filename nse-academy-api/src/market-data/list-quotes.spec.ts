@@ -18,4 +18,10 @@ describe('MarketDataService.listQuotes', () => {
     const list = await service.listQuotes();
     expect(list.map((q) => q.ticker)).toEqual(['KCB', 'KPLC-P4']);
   });
+
+  it('lists every code for the company directory, including one with no price today', async () => {
+    const all = await service.listListed();
+    expect(all.map((q) => q.ticker)).toEqual(['KCB', 'KPLC-P4', 'ZERO']);
+    expect(all.find((q) => q.ticker === 'ZERO')).toEqual({ ticker: 'ZERO', name: 'Not trading', sector: null });
+  });
 });

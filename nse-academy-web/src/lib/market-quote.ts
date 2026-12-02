@@ -13,7 +13,10 @@ export async function getMarketQuote(ticker: string): Promise<MarketQuote | null
   if (!base) return null;
   try {
     const res = await fetch(`${base}/public/market-data/${encodeURIComponent(ticker.toUpperCase())}`, { next: { revalidate: 300 } });
-    return res.ok ? ((await res.json()) as MarketQuote) : null;
+    if (!res.ok) return null;
+    const quote = (await res.json()) as MarketQuote;
+    // A price of 0 is the feed saying it has none, not a price.
+    return quote.price > 0 ? quote : null;
   } catch {
     return null;
   }

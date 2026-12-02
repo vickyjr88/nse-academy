@@ -205,6 +205,18 @@ export class MarketDataService {
       .sort((a, b) => a.ticker.localeCompare(b.ticker));
   }
 
+  /**
+   * Every code the feed carries, with its name and sector, whether or not it has a price right now. A listed company with no
+   * price today (not trading, or new) still has a page, so the company directory is built from this and not from priced quotes.
+   */
+  async listListed() {
+    const rows = (await this.getLatestPrices()) as { ticker: string; name: string }[];
+    return rows
+      .filter((r) => r.ticker)
+      .map((r) => ({ ticker: r.ticker, name: cleanName(r.name), sector: LISTED_COMPANIES[r.ticker]?.sector ?? null }))
+      .sort((a, b) => a.ticker.localeCompare(b.ticker));
+  }
+
   /** The market heatmap: listed companies sized by market cap, coloured by the day's change. */
   async heatmap() {
     return buildHeatmap(await this.listQuotes());

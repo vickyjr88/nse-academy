@@ -7,18 +7,15 @@ export type Company = StockProfile & { listingOnly: boolean };
 export interface FeedQuote {
   ticker: string;
   name: string;
-  price: number;
-  changePct: number;
-  volume: number;
   sector?: string | null;
 }
 
-/** Every listed stock's latest quote, or an empty list on any failure: a company page must never break on a feed outage. */
+/** Every code the feed carries (priced or not), or an empty list on any failure: a company page must never break on a feed outage. */
 export async function getFeedQuotes(): Promise<FeedQuote[]> {
   const base = process.env.NEXT_PUBLIC_API_URL;
   if (!base) return [];
   try {
-    const res = await fetch(`${base}/public/market-data`, { next: { revalidate: 300 } });
+    const res = await fetch(`${base}/public/market-data/listed`, { next: { revalidate: 300 } });
     return res.ok ? ((await res.json()) as FeedQuote[]) : [];
   } catch {
     return [];

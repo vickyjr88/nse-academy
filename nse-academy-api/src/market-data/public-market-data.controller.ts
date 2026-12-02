@@ -30,6 +30,14 @@ export class PublicMarketDataController {
     return this.marketData.heatmap();
   }
 
+  /** Declared before ':ticker' for the same reason as 'heatmap'. */
+  @Get('listed')
+  @Header('Cache-Control', 'public, max-age=300, s-maxage=600')
+  @ApiOperation({ summary: 'Every code the feed carries, with name and sector, priced or not (no login)' })
+  async listed() {
+    return this.marketData.listListed();
+  }
+
   // Declared before ':ticker' only for readability; the paths do not overlap.
   @Get(':ticker/history')
   @Header('Cache-Control', 'public, max-age=300, s-maxage=900')

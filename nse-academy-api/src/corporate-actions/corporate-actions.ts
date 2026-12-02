@@ -21,7 +21,7 @@ export interface ActionInput {
 }
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
-const TICKER = /^[A-Z0-9.]{1,12}$/;
+const TICKER = /^[A-Z0-9.-]{1,12}$/;
 
 function ymdOrNull(v: unknown, field: string, problems: string[]): string | null {
   if (v == null || v === '') return null;

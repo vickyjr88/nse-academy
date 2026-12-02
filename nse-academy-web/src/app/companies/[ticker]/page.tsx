@@ -1,7 +1,8 @@
 import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
-import { getStockProfileByTicker, getStockProfiles, type StockProfile } from "@/lib/cms";
+import { type Company, getCompany, getCompanyDirectory } from "@/lib/companies";
+import { LEGACY_CODES } from "@/lib/company-codes";
 import { getBriefFor } from "@/lib/research";
 import { getMarketQuote } from "@/lib/market-quote";
 import { SITE_NAME, abs, breadcrumbJsonLd, faqJsonLd, leadSentence, truncate } from "@/lib/seo";
@@ -25,24 +26,26 @@ const companyPath = (ticker: string) => `/companies/${ticker.toUpperCase()}`;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { ticker } = await params;
-  const profile = await getStockProfileByTicker(ticker.toUpperCase());
+  const profile = await getCompany(ticker);
 
   if (!profile) return { title: "Company Not Found", robots: { index: false } };
 
   const url = abs(companyPath(profile.ticker));
-  const title = `${profile.company_name} (${profile.ticker}) Share Price & Profile | ${SITE_NAME}`;
+  const title = `${profile.company_name} (${profile.ticker}) Share Price & ${profile.listingOnly ? "History" : "Profile"} | ${SITE_NAME}`;
   // Keywords first: Google cuts around 155 characters, and the company's own summary is the part that can go.
-  const description = truncate(
-    `${profile.company_name} (NSE: ${profile.ticker}) share price, dividend yield and risk profile. ${profile.sector} stock on the Nairobi Securities Exchange. ${leadSentence(profile.description)}`,
-    158,
-  );
+  const description = profile.listingOnly
+    ? truncate(`${profile.company_name} (NSE: ${profile.ticker}) share price, price history and dividends on the Nairobi Securities Exchange. Prices are delayed; updated every trading day.`, 158)
+    : truncate(
+        `${profile.company_name} (NSE: ${profile.ticker}) share price, dividend yield and risk profile. ${profile.sector} stock on the Nairobi Securities Exchange. ${leadSentence(profile.description)}`,
+        158,
+      );
 
   return {
     title,
     description,
     alternates: { canonical: url },
     openGraph: {
-      title: `${profile.company_name} (${profile.ticker}) - NSE share price & profile`,
+      title: `${profile.company_name} (${profile.ticker}) - NSE share price & ${profile.listingOnly ? "history" : "profile"}`,
       description,
       url,
       type: "website",
@@ -53,14 +56,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export async function generateStaticParams() {
-  const { profiles } = await getStockProfiles({ limit: 100 });
-  return profiles.map((p) => ({
-    ticker: p.ticker.toUpperCase(),
-  }));
+  const companies = await getCompanyDirectory();
+  return companies.map((c) => ({ ticker: c.ticker }));
 }
 
-function companyFaqs(profile: StockProfile): { q: string; a: string }[] {
+function companyFaqs(profile: Company): { q: string; a: string }[] {
   const name = profile.company_name;
+  if (profile.listingOnly) {
+    return [
+      { q: `What does ${name} do?`, a: profile.description },
+      {
+        q: `What is the NSE ticker for ${name}?`,
+        a: `${name} trades on the Nairobi Securities Exchange (NSE) under the ticker ${profile.ticker}.`,
+      },
+      {
+        q: `Does ${name} pay dividends?`,
+        a: `Dividends and the dates the share register closes are listed on this page when the company announces them, and on the NSE dividend calendar. Check the company's own announcement before you act.`,
+      },
+      {
+        q: `How do I buy ${name} shares?`,
+        a: `Open a CDS account through a licensed Kenyan stockbroker, fund it, then place a buy order for ${profile.ticker}. You can compare broker fees on NSE Academy before you choose one.`,
+      },
+    ];
+  }
   const faqs = [
     { q: `What does ${name} do?`, a: profile.description },
     {
@@ -90,10 +108,13 @@ export default async function CompanyDetailPage({ params }: Props) {
   const upper = ticker.toUpperCase();
   if (ticker !== upper) permanentRedirect(companyPath(upper));
 
-  const [profile, quote, { profiles: all }, brief, bars, actions] = await Promise.all([
-    getStockProfileByTicker(upper),
+  // An old code (a profile saved under a wrong one) sends visitors to the current address.
+  if (LEGACY_CODES[upper]) permanentRedirect(companyPath(LEGACY_CODES[upper]));
+
+  const [profile, quote, all, brief, bars, actions] = await Promise.all([
+    getCompany(upper),
     getMarketQuote(upper),
-    getStockProfiles({ limit: 100 }),
+    getCompanyDirectory(),
     getBriefFor(upper),
     getDailyBars(upper),
     getActionsFor(upper),
@@ -104,7 +125,7 @@ export default async function CompanyDetailPage({ params }: Props) {
   const faqs = companyFaqs(profile);
   // The CMS sometimes stores an empty list as the string "[]", which rendered as a card titled "[] Profiles".
   const investorTypes = (profile.investor_types ?? []).filter((t) => /[a-z]/i.test(t));
-  const related = all.filter((p) => p.sector === profile.sector && p.ticker !== profile.ticker).slice(0, 6);
+  const related = profile.sector === "Listed security" ? [] : all.filter((p) => p.sector === profile.sector && p.ticker !== profile.ticker).slice(0, 6);
 
   return (
     <>
@@ -159,6 +180,7 @@ export default async function CompanyDetailPage({ params }: Props) {
                       <span className="text-gray-500 bg-gray-50 px-3 py-1 rounded-md text-sm uppercase tracking-wider font-semibold">
                         {profile.sector}
                       </span>
+                      {!profile.listingOnly && (
                       <div className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${
                         profile.risk_level === 'low' ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 
                         profile.risk_level === 'medium' ? 'bg-amber-50 text-amber-700 border-amber-100' : 
@@ -170,6 +192,7 @@ export default async function CompanyDetailPage({ params }: Props) {
                         }`} />
                         <span className="capitalize">{profile.risk_level} Risk</span>
                       </div>
+                      )}
                     </div>
                   </div>
                   <div className="shrink-0"><FollowButton ticker={profile.ticker} /></div>
@@ -199,6 +222,7 @@ export default async function CompanyDetailPage({ params }: Props) {
                 </div>
               </section>
 
+              {!profile.listingOnly && (
               <section className="bg-gray-50 border border-gray-100 rounded-3xl p-8">
                 <h2 className="text-2xl font-bold text-gray-900 mb-6">Investment Suitability</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -221,6 +245,7 @@ export default async function CompanyDetailPage({ params }: Props) {
                   )}
                 </div>
               </section>
+              )}
 
               {brief ? (
                 <section className="rounded-3xl border border-emerald-100 bg-emerald-50/60 p-6">
@@ -291,6 +316,7 @@ export default async function CompanyDetailPage({ params }: Props) {
                   </Link>
                 </div>
 
+                {!profile.listingOnly && (
                 <div className="p-6 bg-gray-50 border border-gray-100 rounded-2xl">
                    <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Sectors Metrics</h4>
                    <div className="flex justify-between items-center">
@@ -298,6 +324,7 @@ export default async function CompanyDetailPage({ params }: Props) {
                      <span className="text-emerald-700 font-bold">{profile.dividend_yield ? `${profile.dividend_yield}%` : 'N/A'}</span>
                    </div>
                 </div>
+                )}
               </div>
             </div>
 

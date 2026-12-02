@@ -61,3 +61,9 @@ describe('alertDue', () => {
   });
   it('counts days across a month end', () => expect(daysBetween('2026-12-30', '2027-01-02')).toBe(3));
 });
+
+describe('checkAction, codes with a hyphen', () => {
+  it('accepts a preference share code', () => {
+    expect(ok({ ticker: 'kplc-p4' })).toMatchObject({ ok: true, value: { ticker: 'KPLC-P4' } });
+  });
+});

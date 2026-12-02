@@ -10,6 +10,7 @@ import axios from 'axios';
 import { DEFAULT_MAX_PER_HOUR, WINDOW_MS, parseRateLimit, pollDecision } from './poll-guard';
 import { loadDailyCloses, loadSessionState, loadTickerDays } from './price-history';
 import { buildHeatmap } from './heatmap';
+import { LISTED_COMPANIES } from './listed-companies';
 import { cleanName } from '../market-report/market-facts';
 import { quoteTimestamp } from './session-clock';
 import { eatDayBounds } from '../reports/report-helpers';
@@ -197,6 +198,8 @@ export class MarketDataService {
         price: r.price,
         changePct: parseNumber(r.change),
         volume: parseNumber(r.volume),
+        // From our own table of listed companies; null for a code it does not cover (funds, preference shares, new listings).
+        sector: LISTED_COMPANIES[r.ticker]?.sector ?? null,
         updatedAt: r.timestamp,
       }))
       .sort((a, b) => a.ticker.localeCompare(b.ticker));

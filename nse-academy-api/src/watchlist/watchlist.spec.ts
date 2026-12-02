@@ -71,3 +71,9 @@ describe('WatchlistService', () => {
     expect(prisma.watchlistItem.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', ticker: 'SCOM' } });
   });
 });
+
+describe('cleanTickers, codes with a hyphen', () => {
+  it('keeps the Kenya Power preference share codes', () => {
+    expect(cleanTickers(['kplc-p4', 'KPLC-P7', 'bad code'])).toEqual(['KPLC-P4', 'KPLC-P7']);
+  });
+});

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
-import { getAllArticleEntries, getStockProfiles } from "@/lib/cms";
+import { getAllArticleEntries } from "@/lib/cms";
+import { getCompanyDirectory } from "@/lib/companies";
 import { listPublicAdvisors } from "@/lib/advisor-public";
 import { listMarketReports } from "@/lib/market-report";
 import { listModelPortfolios } from "@/lib/model-portfolios";
@@ -27,10 +28,10 @@ async function getPublicProfileSlugs(): Promise<PublicSlug[]> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [articles, profileSlugs, { profiles: companies }, { data: advisors }, reports, { data: models }, research] = await Promise.all([
+  const [articles, profileSlugs, companies, { data: advisors }, reports, { data: models }, research] = await Promise.all([
     getAllArticleEntries(),
     getPublicProfileSlugs(),
-    getStockProfiles({ limit: 100 }),
+    getCompanyDirectory(),
     listPublicAdvisors({ limit: 100 }),
     listMarketReports(100),
     listModelPortfolios(),

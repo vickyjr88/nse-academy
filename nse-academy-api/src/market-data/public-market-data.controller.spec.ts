@@ -60,3 +60,12 @@ describe('PublicMarketDataController daily history', () => {
     await expect(make({}).daily('not a ticker!')).rejects.toThrow('Unknown ticker');
   });
 });
+
+describe('PublicMarketDataController, codes with a hyphen', () => {
+  it('answers for a preference share code instead of calling it unknown', async () => {
+    const bars = { ticker: 'KPLC-P4', name: 'Kenya Power 4% Preference Shares', data: [], repeatedDays: 0 };
+    const controller = new PublicMarketDataController({ getDailyBars: jest.fn().mockResolvedValue(bars), getLatestPriceForTicker: jest.fn().mockResolvedValue({ ticker: 'KPLC-P4', name: 'Kenya Power 4% Preference Shares', price: 5, change: '0', volume: '0', timestamp: new Date() }) } as never);
+    await expect(controller.daily('KPLC-P4')).resolves.toEqual(bars);
+    await expect(controller.quote('KPLC-P4')).resolves.toMatchObject({ ticker: 'KPLC-P4', price: 5 });
+  });
+});

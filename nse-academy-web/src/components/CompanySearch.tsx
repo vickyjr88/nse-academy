@@ -4,9 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
-import { type StockProfile } from "@/lib/cms";
+import { type Company } from "@/lib/companies";
 
-export default function CompanySearch({ profiles }: { profiles: StockProfile[] }) {
+export default function CompanySearch({ profiles }: { profiles: Company[] }) {
   const [query, setQuery] = useState("");
 
   const filteredProfiles = profiles.filter((profile) => {
@@ -58,25 +58,29 @@ export default function CompanySearch({ profiles }: { profiles: StockProfile[] }
                 {profile.description}
               </p>
 
+              {profile.listingOnly ? (
+                <div className="mt-auto border-t border-gray-50 pt-4 text-xs font-medium text-gray-400">Price and history available. Profile coming soon.</div>
+              ) : (
               <div className="mt-auto flex items-center justify-between border-t border-gray-50 pt-4">
-                <div className="flex flex-col">
-                  <span className="text-[10px] text-gray-400 uppercase tracking-widest font-bold">Risk Level</span>
-                  <span className={`text-sm font-bold capitalize ${
-                    profile.risk_level === 'low' ? 'text-emerald-600' : 
-                    profile.risk_level === 'medium' ? 'text-amber-600' : 'text-rose-600'
-                  }`}>
-                    {profile.risk_level}
-                  </span>
-                </div>
-                {profile.dividend_yield !== null && (
-                  <div className="flex flex-col items-end">
-                    <span className="text-[10px] text-gray-400 uppercase tracking-widest font-bold">Div Yield</span>
-                    <span className="text-sm font-bold text-emerald-700">
-                      {profile.dividend_yield}%
+                  <div className="flex flex-col">
+                    <span className="text-[10px] text-gray-400 uppercase tracking-widest font-bold">Risk Level</span>
+                    <span className={`text-sm font-bold capitalize ${
+                      profile.risk_level === 'low' ? 'text-emerald-600' :
+                      profile.risk_level === 'medium' ? 'text-amber-600' : 'text-rose-600'
+                    }`}>
+                      {profile.risk_level}
                     </span>
                   </div>
-                )}
-              </div>
+                  {profile.dividend_yield !== null && (
+                    <div className="flex flex-col items-end">
+                      <span className="text-[10px] text-gray-400 uppercase tracking-widest font-bold">Div Yield</span>
+                      <span className="text-sm font-bold text-emerald-700">
+                        {profile.dividend_yield}%
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </Link>
         ))}

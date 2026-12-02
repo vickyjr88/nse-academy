@@ -3,7 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminAuthGuard } from '../admin/admin-auth.guard';
 import { CorporateActionsService } from './corporate-actions.service';
 
-const TICKER = /^[A-Za-z0-9.]{1,12}$/;
+const TICKER = /^[A-Za-z0-9.-]{1,12}$/;
 
 /** The dividend calendar. Read by visitors and crawlers with no login: only published announcements, nothing about members. */
 @ApiTags('public-corporate-actions')

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getStockProfiles } from "@/lib/cms";
+import { getCompanyDirectory } from "@/lib/companies";
 import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
 import CompanySearch from "@/components/CompanySearch";
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CompaniesPage() {
-  const { profiles } = await getStockProfiles({ limit: 200 });
+  const profiles = await getCompanyDirectory();
 
   return (
     <div className="min-h-screen bg-white">

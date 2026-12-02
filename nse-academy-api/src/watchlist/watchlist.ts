@@ -1,7 +1,7 @@
 /** The rules for what a member may follow. Pure, so they can be tested without a database. */
 
 export const MAX_FOLLOWED = 40;
-const TICKER = /^[A-Z0-9.]{1,12}$/;
+const TICKER = /^[A-Z0-9.-]{1,12}$/;
 
 /** Upper-cased, trimmed, valid and without repeats, in the order given. Anything that is not a ticker is dropped. */
 export function cleanTickers(input: unknown): string[] {

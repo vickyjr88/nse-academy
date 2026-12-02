@@ -2,7 +2,8 @@ import { Controller, Get, Header, NotFoundException, Param, Query } from '@nestj
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MarketDataService } from './market-data.service';
 
-const TICKER = /^[A-Za-z0-9.]{1,12}$/;
+// Hyphens are in real codes, such as the Kenya Power preference shares KPLC-P4 and KPLC-P7.
+const TICKER = /^[A-Za-z0-9.-]{1,12}$/;
 
 /**
  * The company pages on the public site show a latest-price card. They are read by

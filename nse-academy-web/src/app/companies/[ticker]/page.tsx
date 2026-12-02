@@ -6,6 +6,9 @@ import { getBriefFor } from "@/lib/research";
 import { getMarketQuote } from "@/lib/market-quote";
 import { SITE_NAME, abs, breadcrumbJsonLd, faqJsonLd, leadSentence, truncate } from "@/lib/seo";
 import CompanyPriceWidget from "@/components/CompanyPriceWidget";
+import PriceHistory from "@/components/PriceHistory";
+import FollowButton from "@/components/FollowButton";
+import { getDailyBars } from "@/lib/price-history";
 import JsonLd from "@/components/JsonLd";
 import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
@@ -85,11 +88,12 @@ export default async function CompanyDetailPage({ params }: Props) {
   const upper = ticker.toUpperCase();
   if (ticker !== upper) permanentRedirect(companyPath(upper));
 
-  const [profile, quote, { profiles: all }, brief] = await Promise.all([
+  const [profile, quote, { profiles: all }, brief, bars] = await Promise.all([
     getStockProfileByTicker(upper),
     getMarketQuote(upper),
     getStockProfiles({ limit: 100 }),
     getBriefFor(upper),
+    getDailyBars(upper),
   ]);
 
   if (!profile) notFound();
@@ -165,7 +169,14 @@ export default async function CompanyDetailPage({ params }: Props) {
                       </div>
                     </div>
                   </div>
+                  <div className="shrink-0"><FollowButton ticker={profile.ticker} /></div>
                 </div>
+
+                {bars && bars.data.length > 1 ? (
+                  <div className="mb-10">
+                    <PriceHistory name={profile.company_name} ticker={profile.ticker} points={bars.data} repeatedDays={bars.repeatedDays} />
+                  </div>
+                ) : null}
 
                 <div className="prose prose-slate max-w-none">
                   <h2 className="text-2xl font-bold text-gray-900 mb-6 border-l-4 border-emerald-600 pl-4">About the Company</h2>

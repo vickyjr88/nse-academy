@@ -1,4 +1,4 @@
-import { DigestReport, buildDigestPortfolio, digestToken, renderDigest, verifyDigestToken } from './digest';
+import { DigestReport, buildDigestPortfolio, buildDigestWatchlist, digestToken, renderDigest, verifyDigestToken } from './digest';
 import { MarketDigestService } from './market-digest.service';
 
 const report: DigestReport = {
@@ -100,7 +100,7 @@ describe('MarketDigestService.runAll', () => {
     const prisma = {
       user: {
         findMany: jest.fn().mockResolvedValue(opts.users ?? [{ id: 'u1', email: 'a@x.com', name: 'A' }, { id: 'u2', email: 'b@x.com', name: 'B' }]),
-        findUnique: jest.fn(async ({ where }: any) => ({ id: where.id, email: `${where.id}@x.com`, name: 'N', digestLastSentOn: null, subscription: null, holdings: [] })),
+        findUnique: jest.fn(async ({ where }: any) => ({ id: where.id, email: `${where.id}@x.com`, name: 'N', digestLastSentOn: null, subscription: null, holdings: [], watchlist: [] })),
         update: jest.fn().mockResolvedValue({}),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -143,5 +143,47 @@ describe('MarketDigestService.runAll', () => {
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
     expect(await svc.unsubscribe('u1', digestToken('u1', 'secret'))).toBe(true);
     expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { digestEnabled: false, digestOptedOutAt: expect.any(Date) } });
+  });
+});
+
+
+describe('buildDigestWatchlist', () => {
+  it('prices followed stocks at the close, biggest movers first, and leaves out ones already held', () => {
+    const w = buildDigestWatchlist(['KCB', 'SCOM', 'OLDY'], series, '2026-11-05', new Set(['KCB']));
+    expect(w.map((x) => x.ticker)).toEqual(['SCOM', 'OLDY']);
+    expect(w[0].price).toBe(35.2);
+    expect(w[0].dayChangePct).toBeCloseTo(((35.2 - 34) / 34) * 100, 6);
+    expect(w[1].dayChangePct).toBeNull(); // did not trade on the session
+  });
+  it('skips a stock with no price and repeats nothing', () => {
+    expect(buildDigestWatchlist(['NOPE', 'SCOM', 'SCOM'], series, '2026-11-05').map((x) => x.ticker)).toEqual(['SCOM']);
+    expect(buildDigestWatchlist([], series, '2026-11-05')).toEqual([]);
+  });
+});
+
+describe('renderDigest, followed stocks', () => {
+  const base = { firstName: 'Wanjiru', report, portfolio: null, isPremium: false, siteUrl: 'https://site.test', unsubscribeUrl: 'https://site.test/u', manageUrl: 'https://site.test/m' };
+  it('shows a "Stocks you follow" section with their close and move', () => {
+    const out = renderDigest({ ...base, watchlist: [{ ticker: 'SCOM', price: 35.2, dayChangePct: 3.53 }, { ticker: 'OLDY', price: 11, dayChangePct: null }], followedCount: 2 });
+    expect(out.html).toContain('Stocks you follow');
+    expect(out.html).toContain('SCOM');
+    expect(out.html).toContain('no trade');
+    expect(out.html).not.toContain('Make this digest yours');
+    expect(out.text).toContain('Stocks you follow: SCOM 35.20 (+3.53%)');
+  });
+  it('asks a member who follows nothing and holds nothing to pick some', () => {
+    const out = renderDigest({ ...base, watchlist: [], followedCount: 0 });
+    expect(out.html).toContain('Make this digest yours');
+    expect(out.html).toContain('https://site.test/dashboard/watchlist');
+    expect(out.text).toContain('https://site.test/dashboard/watchlist');
+  });
+  it('does not nag a member who follows stocks that are all in their portfolio', () => {
+    const out = renderDigest({ ...base, watchlist: [], followedCount: 3 });
+    expect(out.html).not.toContain('Make this digest yours');
+    expect(out.html).not.toContain('Stocks you follow');
+  });
+  it('does not nag a member with a portfolio', () => {
+    const p = buildDigestPortfolio([{ ticker: 'SCOM', quantity: 10 }], series, '2026-11-05')!;
+    expect(renderDigest({ ...base, portfolio: p, watchlist: [], followedCount: 0 }).html).not.toContain('Make this digest yours');
   });
 });

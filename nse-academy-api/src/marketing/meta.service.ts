@@ -34,6 +34,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export class MetaService {
   private readonly logger = new Logger(MetaService.name);
   private readonly threadsApi = 'https://graph.threads.net/v1.0';
+  private readonly renewalTried = new Map<string, number>();
 
   constructor(
     private prisma: PrismaService,
@@ -138,13 +139,29 @@ export class MetaService {
     if (!creationId) throw new Error('Threads did not return a container id');
     await this.waitForThreads(creationId, credential.accessToken);
 
-    const published = await this.threadsCall('POST', `${userId}/threads_publish`, credential.accessToken, {
-      creation_id: creationId,
-    });
+    const published = await this.publishThreadsContainer(userId, creationId, credential.accessToken);
     const id = String(published?.id ?? '');
     if (!id) throw new Error('Threads did not return a post id');
     const link = await this.threadsCall('GET', id, credential.accessToken, undefined, { fields: 'permalink' }).catch(() => null);
     return { postId: id, url: link?.permalink ? String(link.permalink) : undefined };
+  }
+
+  /**
+   * Meta sometimes answers "media not found" (error 24) for a container it has just said is FINISHED, a moment before
+   * it can be published. Wait and ask again a few times before giving up.
+   */
+  private async publishThreadsContainer(userId: string, creationId: string, token: string): Promise<any> {
+    const waits = [4_000, 8_000, 15_000];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.threadsCall('POST', `${userId}/threads_publish`, token, { creation_id: creationId });
+      } catch (error) {
+        const notYet = /^Meta API 24:/.test((error as Error).message);
+        if (!notYet || attempt >= waits.length) throw error;
+        this.logger.warn(`Threads said the post was not found yet; trying again in ${waits[attempt] / 1000}s`);
+        await sleep(waits[attempt]);
+      }
+    }
   }
 
   async test(credential: SocialCredential): Promise<CredentialTest> {
@@ -180,9 +197,16 @@ export class MetaService {
    * left alone rather than risking a needless refresh failure.
    */
   async refreshThreadsIfNeeded(credential: SocialCredential): Promise<SocialCredential> {
-    if (!credential.expiresAt) return credential;
-    const daysLeft = (credential.expiresAt.getTime() - Date.now()) / 86_400_000;
-    if (daysLeft > 7) return credential;
+    if (credential.expiresAt) {
+      const daysLeft = (credential.expiresAt.getTime() - Date.now()) / 86_400_000;
+      if (daysLeft > 7) return credential;
+    } else {
+      // No end date was saved, so nothing would ever renew this token. Try, and keep the answer so it is only tried
+      // again after a while: Meta refuses a token under a day old, which would otherwise repeat on every post.
+      const last = this.renewalTried.get(credential.id) ?? 0;
+      if (Date.now() - last < 6 * 3_600_000) return credential;
+      this.renewalTried.set(credential.id, Date.now());
+    }
     try {
       const data = await this.threadsCall('GET', 'refresh_access_token', credential.accessToken, undefined, {
         grant_type: 'th_refresh_token',

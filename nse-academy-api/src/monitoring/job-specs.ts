@@ -19,6 +19,7 @@ export const JOB_SPECS: JobSpec[] = [
   { name: 'market-digest', label: 'Evening market digest emails', schedule: '21:20 Nairobi, Mon-Fri', cadence: 'weekdays' },
   { name: 'portfolio-review', label: 'Quarterly portfolio review emails', schedule: 'first week of Jan, Apr, Jul, Oct, 09:00 Nairobi', cadence: 'quarterly' },
   { name: 'portfolio-watch', label: 'Portfolio watch emails', schedule: '16:30 Nairobi, Mon-Fri', cadence: 'weekdays' },
+  { name: 'health-watch', label: 'Health watch alerts', schedule: '08:10 daily; 20:30, 21:10 and 21:40 Nairobi, Mon-Fri. Emails you only when something needs attention', cadence: 'daily' },
   { name: 'subscription-expiry', label: 'Expire lapsed subscriptions', schedule: '06:00 UTC daily', cadence: 'daily' },
   { name: 'subscription-expiring-soon', label: 'Expiring-soon reminders', schedule: '07:00 UTC daily', cadence: 'daily' },
   { name: 'lifecycle-day1-nurture', label: 'Lifecycle: day 1 welcome', schedule: '08:00 UTC daily', cadence: 'daily' },

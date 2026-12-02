@@ -1,5 +1,6 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { parseNumber } from '../reports/report-helpers';
+import { cleanName } from '../market-report/market-facts';
 
 export interface DailyClose {
   /** Nairobi calendar date, YYYY-MM-DD. */
@@ -170,4 +171,13 @@ export async function loadSessionState(prisma: PrismaService, ymd: string): Prom
   const day = rows.filter((r) => r.d === ymd);
   if (day.length === 0) return 'missing';
   return repeatsPreviousDay(day, rows.filter((r) => r.d !== ymd)) ? 'repeat' : 'new';
+}
+
+/** Every trading day we hold for one ticker, one point each, with the company's name. Null when we hold nothing. */
+export async function loadTickerDays(prisma: PrismaService, ticker: string): Promise<{ ticker: string; name: string; data: DailyPoint[]; repeatedDays: number } | null> {
+  const symbol = ticker.trim().toUpperCase();
+  const rows = await loadDaySnapshots(prisma, symbol);
+  const { points, repeatedDays } = toDailyPoints(rows);
+  if (points.length === 0) return null;
+  return { ticker: symbol, name: cleanName(rows[rows.length - 1].name), data: points, repeatedDays };
 }

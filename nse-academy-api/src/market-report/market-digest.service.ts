@@ -9,7 +9,7 @@ import { loadDailyCloses } from '../market-data/price-history';
 import { eatDayBounds } from '../reports/report-helpers';
 import { previousWeekday } from '../market-data/session-clock';
 import { MarketReportService } from './market-report.service';
-import { DigestReport, buildDigestPortfolio, digestToken, renderDigest, verifyDigestToken } from './digest';
+import { DigestReport, buildDigestPortfolio, buildDigestWatchlist, digestToken, renderDigest, verifyDigestToken } from './digest';
 import { publicSiteUrl } from '../site-url';
 
 export interface DigestRun {
@@ -166,13 +166,15 @@ export class MarketDigestService {
   async sendFor(userId: string, report: DigestReport, opts: { force?: boolean } = {}): Promise<'sent' | 'already-sent'> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, name: true, digestLastSentOn: true, subscription: { select: { tier: true, status: true, currentPeriodEnd: true } }, holdings: { where: { quantity: { gt: 0 } }, select: { ticker: true, quantity: true } } },
+      select: { id: true, email: true, name: true, digestLastSentOn: true, subscription: { select: { tier: true, status: true, currentPeriodEnd: true } }, holdings: { where: { quantity: { gt: 0 } }, select: { ticker: true, quantity: true } }, watchlist: { select: { ticker: true } } },
     });
     if (!user) return 'already-sent';
     if (!opts.force && user.digestLastSentOn === report.sessionYmd) return 'already-sent';
 
-    const series = user.holdings.length ? await loadDailyCloses(this.prisma, [...new Set(user.holdings.map((h) => h.ticker))]) : new Map();
+    const wanted = [...new Set([...user.holdings.map((h) => h.ticker), ...user.watchlist.map((w) => w.ticker)])];
+    const series = wanted.length ? await loadDailyCloses(this.prisma, wanted) : new Map();
     const portfolio = buildDigestPortfolio(user.holdings, series, report.sessionYmd);
+    const watchlist = buildDigestWatchlist(user.watchlist.map((w) => w.ticker), series, report.sessionYmd, new Set(user.holdings.map((h) => h.ticker)));
     const sub = user.subscription;
     const isPremium = !!sub && sub.tier === 'premium' && sub.status === 'active' && (!sub.currentPeriodEnd || sub.currentPeriodEnd.getTime() > Date.now());
 
@@ -181,6 +183,8 @@ export class MarketDigestService {
       firstName: user.name,
       report,
       portfolio,
+      watchlist,
+      followedCount: user.watchlist.length,
       isPremium,
       siteUrl: web,
       unsubscribeUrl: `${web}/digest/unsubscribe?u=${encodeURIComponent(user.id)}&t=${digestToken(user.id, this.secret())}`,

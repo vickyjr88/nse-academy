@@ -174,6 +174,19 @@ export class BrevoService {
   }
 
   /** Why mail to this address would be held back (bounced, unsubscribed, no mail server, ...), or null if it would go. */
+  /** Sends left today on the email plan, or null when Brevo is not configured or does not say. */
+  async remainingSends(): Promise<number | null> {
+    if (!this.apiKey) return null;
+    try {
+      const account = await this.request<{ plan?: { type?: string; creditsType?: string; credits?: number }[] }>('GET', '/account');
+      const plan = (account?.plan ?? []).find((p) => p.creditsType === 'sendLimit') ?? null;
+      return plan && Number.isFinite(plan.credits) ? Number(plan.credits) : null;
+    } catch (err) {
+      this.log.warn(`Could not read the Brevo send allowance: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
   async blockReason(email: string): Promise<string | null> {
     if (!this.suppression) return null;
     const v = await this.suppression.verdict(email);

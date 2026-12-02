@@ -71,10 +71,41 @@ export function buildDigestPortfolio(positions: { ticker: string; quantity: numb
   return { valueKes: value, dayChangeKes: change, dayChangePct: prevValue > 0 ? (change / prevValue) * 100 : null, holdings };
 }
 
+export interface DigestWatchItem {
+  ticker: string;
+  price: number;
+  /** null when the stock did not trade that day or has no previous close. */
+  dayChangePct: number | null;
+}
+
+const MAX_WATCH_ROWS = 8;
+
+/**
+ * The stocks a member follows, priced at the session's closes, biggest movers first. Stocks they already hold are left
+ * out (the portfolio section covers them), and a stock with no price is skipped rather than shown blank.
+ */
+export function buildDigestWatchlist(tickers: string[], series: Map<string, DailyClose[]>, sessionYmd: string, exclude: Set<string> = new Set()): DigestWatchItem[] {
+  const items: DigestWatchItem[] = [];
+  for (const ticker of new Set(tickers)) {
+    if (exclude.has(ticker)) continue;
+    const closes = (series.get(ticker) ?? []).filter((c) => c.date <= sessionYmd).sort((a, b) => a.date.localeCompare(b.date));
+    if (closes.length === 0) continue;
+    const last = closes[closes.length - 1];
+    const prev = closes.length > 1 ? closes[closes.length - 2] : null;
+    const traded = last.date === sessionYmd && prev != null && prev.price > 0;
+    items.push({ ticker, price: last.price, dayChangePct: traded ? ((last.price - (prev as DailyClose).price) / (prev as DailyClose).price) * 100 : null });
+  }
+  return items.sort((a, b) => Math.abs(b.dayChangePct ?? 0) - Math.abs(a.dayChangePct ?? 0) || a.ticker.localeCompare(b.ticker));
+}
+
 export interface DigestInput {
   firstName: string;
   report: DigestReport;
   portfolio: DigestPortfolio | null;
+  /** Stocks the member follows that are not already in their portfolio. */
+  watchlist?: DigestWatchItem[];
+  /** How many stocks they follow in all, so "none yet" can be told from "all of them are held". */
+  followedCount?: number;
   isPremium: boolean;
   siteUrl: string;
   unsubscribeUrl: string;
@@ -123,6 +154,21 @@ export function renderDigest(i: DigestInput): { subject: string; html: string; t
       parts.push(`<p style="margin:14px 0 0;font-size:14px;line-height:1.55;color:#18181b;">Premium members also get Portfolio Watch at 16:30 every trading day: flags for big moves, stocks near a 60-day high or low, and positions that have grown too large. <a href="${i.siteUrl}/pricing#portfolio-watch" style="color:#047857;font-weight:700;">See an example</a>.</p>`);
     }
   }
+  const watch = i.watchlist ?? [];
+  if (watch.length) {
+    parts.push(
+      sectionHeading('Stocks you follow', report.shortLabel),
+      dataTable(
+        [{ header: 'Stock' }, { header: 'Close', align: 'right' }, { header: 'Day', align: 'right' }],
+        watch.slice(0, MAX_WATCH_ROWS).map((w) => [`<strong>${escapeHtml(w.ticker)}</strong>`, px(w.price), w.dayChangePct != null ? signedPct(w.dayChangePct) : 'no trade']),
+      ),
+      `<p style="margin:8px 0 0;font-size:12px;color:#52525b;">${watch.length > MAX_WATCH_ROWS ? `Showing the ${MAX_WATCH_ROWS} biggest movers of ${watch.length}. ` : ''}<a href="${i.siteUrl}/dashboard/watchlist" style="color:#047857;">Change the stocks you follow</a>.</p>`,
+    );
+  } else if (!portfolio && !(i.followedCount && i.followedCount > 0)) {
+    parts.push(
+      `<p style="margin:0 0 6px;padding:12px 14px;background:#f4f4f5;font-size:14px;line-height:1.55;color:#18181b;"><strong>Make this digest yours.</strong> Pick the stocks you follow and their closing price and move will be here every evening. <a href="${i.siteUrl}/dashboard/watchlist" style="color:#047857;font-weight:700;">Choose your stocks</a>.</p>`,
+    );
+  }
   parts.push(
     sectionHeading('The market', report.shortLabel),
     statRows(marketStats),
@@ -149,6 +195,7 @@ export function renderDigest(i: DigestInput): { subject: string; html: string; t
     bodyText: [
       `Hi ${first}, ${report.summary}`,
       portfolio ? `Your portfolio: ${kes(portfolio.valueKes)}${portfolio.dayChangePct != null ? `, ${portfolio.dayChangePct >= 0 ? '+' : ''}${portfolio.dayChangePct.toFixed(2)}% on the day` : ''}.` : '',
+      watch.length ? `Stocks you follow: ${watch.slice(0, MAX_WATCH_ROWS).map((w) => `${w.ticker} ${px(w.price)}${w.dayChangePct != null ? ` (${plainPct(w.dayChangePct)})` : ''}`).join(', ')}.` : !portfolio && !(i.followedCount && i.followedCount > 0) ? `Pick the stocks you follow to see them here: ${i.siteUrl}/dashboard/watchlist` : '',
       `Risers: ${f.gainers.slice(0, MOVER_ROWS).map((m) => `${m.ticker} ${m.changePct >= 0 ? '+' : ''}${m.changePct.toFixed(2)}%`).join(', ')}.`,
       `Fallers: ${f.losers.slice(0, MOVER_ROWS).map((m) => `${m.ticker} ${m.changePct.toFixed(2)}%`).join(', ')}.`,
       `Educational content only, not investment advice. Stop this email: ${i.unsubscribeUrl}`,

@@ -8,7 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AlertsService } from '../alerts/alerts.service';
 import axios from 'axios';
 import { DEFAULT_MAX_PER_HOUR, WINDOW_MS, parseRateLimit, pollDecision } from './poll-guard';
-import { loadDailyCloses, loadSessionState } from './price-history';
+import { loadDailyCloses, loadSessionState, loadTickerDays } from './price-history';
 import { buildHeatmap } from './heatmap';
 import { cleanName } from '../market-report/market-facts';
 import { quoteTimestamp } from './session-clock';
@@ -205,6 +205,11 @@ export class MarketDataService {
   /** The market heatmap: listed companies sized by market cap, coloured by the day's change. */
   async heatmap() {
     return buildHeatmap(await this.listQuotes());
+  }
+
+  /** Every trading day we hold for a stock, one point each. Days the feed only repeated are left out. */
+  getDailyBars(ticker: string) {
+    return loadTickerDays(this.prisma, ticker);
   }
 
   /** One close per trading day for a stock, oldest first, as far back as `days` and our records go. */

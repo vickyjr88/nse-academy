@@ -21,7 +21,7 @@ function make(members: string[], results: Record<string, SendResult> = {}) {
   const prisma = {
     user: {
       findMany: jest.fn().mockResolvedValue(members.map((id) => ({ id, email: `${id}@x.test`, name: id }))),
-      findUnique: jest.fn(async ({ where }: { where: { id?: string; email?: string } }) => ({ id: where.id ?? 'm1', email: `${where.id ?? 'm1'}@x.test`, name: 'Member', digestLastSentOn: null, subscription: null, holdings: [] })),
+      findUnique: jest.fn(async ({ where }: { where: { id?: string; email?: string } }) => ({ id: where.id ?? 'm1', email: `${where.id ?? 'm1'}@x.test`, name: 'Member', digestLastSentOn: null, subscription: null, holdings: [], watchlist: [] })),
       update: jest.fn(async ({ where }: { where: { id: string } }) => void updated.push(where.id)),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },

@@ -47,3 +47,16 @@ describe('PublicMarketDataController', () => {
     await expect(controller.history("X'; DROP", '30')).rejects.toThrow(NotFoundException);
   });
 });
+
+describe('PublicMarketDataController daily history', () => {
+  const make = (bars: unknown) => new PublicMarketDataController({ getDailyBars: jest.fn().mockResolvedValue(bars) } as never);
+
+  it('returns one point per trading day with name, for the stock page chart', async () => {
+    const bars = { ticker: 'ABSA', name: 'Absa Bank Kenya', data: [{ date: '2026-12-01', price: 31.05, changePct: 2.48, volume: 1703148 }], repeatedDays: 9 };
+    await expect(make(bars).daily('absa')).resolves.toEqual(bars);
+  });
+  it('says not found for a stock we hold nothing for, and for something that is not a ticker', async () => {
+    await expect(make(null).daily('NOPE')).rejects.toThrow('No price history');
+    await expect(make({}).daily('not a ticker!')).rejects.toThrow('Unknown ticker');
+  });
+});

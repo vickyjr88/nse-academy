@@ -44,6 +44,8 @@ import { BroadcastModule } from './broadcast/broadcast.module';
 import { LifecycleModule } from './lifecycle/lifecycle.module';
 import { BrevoWebhookModule } from './brevo-webhook/brevo-webhook.module';
 import { MarketingModule } from './marketing/marketing.module';
+import { HealthWatchModule } from './health-watch/health-watch.module';
+import { WatchlistModule } from './watchlist/watchlist.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -98,6 +100,8 @@ import { AppService } from './app.service';
     LifecycleModule,
     BrevoWebhookModule,
     MarketingModule,
+    HealthWatchModule,
+    WatchlistModule,
   ],
   controllers: [AppController],
   providers: [

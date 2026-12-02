@@ -26,6 +26,7 @@ const navItems = [
   { label: "Learn", href: "/dashboard/learn", icon: "📚", tour: "nav-learn" },
   { label: "Open Broker Account", href: "/dashboard/brokers", icon: "🏦", tour: "nav-brokers" },
   { label: "Stock Advisor", href: "/dashboard/stocks", icon: "📈", tour: "nav-stocks" },
+  { label: "Watchlist", href: "/dashboard/watchlist", icon: "⭐", tour: "nav-watchlist" },
   { label: "Trade Journal", href: "/dashboard/journal", icon: "📓", tour: "nav-journal" },
   { label: "Research", href: "/dashboard/research", icon: "🔬", tour: "nav-research" },
   { label: "Glossary", href: "/dashboard/glossary", icon: "💡", tour: "nav-glossary" },

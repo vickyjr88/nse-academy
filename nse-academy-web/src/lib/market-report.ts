@@ -42,6 +42,8 @@ export interface MarketReport {
   aiGenerated: boolean;
   aiModel: string | null;
   publishedAt: string | null;
+  /** Set when the report was put right after it was published; shown above the headline. */
+  correction?: string | null;
 }
 
 export interface MarketReportSummary {

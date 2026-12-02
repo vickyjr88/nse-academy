@@ -102,6 +102,13 @@ export default async function MarketReportPage({ params }: { params: Promise<{ d
           <span>{report.sessionYmd}</span>
         </nav>
 
+        {report.correction ? (
+          <aside role="note" className="mb-8 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm leading-relaxed text-amber-950">
+            <p className="font-semibold">Correction</p>
+            <p className="mt-1">{report.correction}</p>
+          </aside>
+        ) : null}
+
         <header className="mb-10">
           <p className="mb-3 text-xs font-bold uppercase tracking-widest text-emerald-700">NSE daily market report &middot; {report.label}</p>
           <h1 className="mb-4 text-balance text-3xl font-bold leading-tight tracking-tight text-gray-900 md:text-5xl">{report.headline}</h1>

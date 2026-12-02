@@ -26,6 +26,7 @@ model User {
   holdings            Holding[]
   statementImports    StatementImport[]
   priceAlerts         PriceAlert[]
+  watchlist           WatchlistItem[]
   notifications       Notification[]
   portfolioAlertLogs  PortfolioAlertLog[]
   activityDays        ActivityDay[]
@@ -337,6 +338,18 @@ model PriceAlert {
 
   @@index([userId])
   @@index([ticker, status])
+}
+
+// The stocks a member follows. Free for everyone: it feeds the evening digest and the "Follow" buttons.
+model WatchlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, ticker])
+  @@index([userId])
 }
 
 model Notification {

@@ -7,6 +7,7 @@ import InvestorCard from "@/components/InvestorCard";
 import PersonalizedUpgrade from "@/components/PersonalizedUpgrade";
 import UpgradePrompt from "@/components/UpgradePrompt";
 import CommunityCard from "@/components/CommunityCard";
+import WatchlistPrompt from "@/components/WatchlistPrompt";
 import { useSubscription, type Tier } from "@/hooks/useSubscription";
 import { getPersonalization } from "@/lib/investorPersonalization";
 
@@ -209,6 +210,7 @@ export default function DashboardPage() {
             </div>
           )}
 
+          <WatchlistPrompt />
           <CommunityCard tier={tier} />
 
           {/* Quick links */}

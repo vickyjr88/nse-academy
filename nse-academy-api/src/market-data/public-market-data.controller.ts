@@ -41,6 +41,16 @@ export class PublicMarketDataController {
     return { ticker: ticker.toUpperCase(), days: d, points };
   }
 
+  @Get(':ticker/daily')
+  @Header('Cache-Control', 'public, max-age=300, s-maxage=900')
+  @ApiOperation({ summary: 'Every trading day we hold for one ticker: close, change and volume (no login)' })
+  async daily(@Param('ticker') ticker: string) {
+    if (!TICKER.test(ticker)) throw new NotFoundException('Unknown ticker');
+    const bars = await this.marketData.getDailyBars(ticker);
+    if (!bars) throw new NotFoundException('No price history for this ticker');
+    return bars;
+  }
+
   @Get(':ticker')
   @Header('Cache-Control', 'public, max-age=60, s-maxage=300')
   @ApiOperation({ summary: 'Latest delayed price for one NSE ticker (no login)' })

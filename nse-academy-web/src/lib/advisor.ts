@@ -116,6 +116,8 @@ export interface ClientProfile {
     holdings: HoldingRow[];
   };
   totalRealizedGainKes: number;
+  /** True when part of the realized gain is worked out from an estimated price or cost. */
+  realizedIncludesEstimates?: boolean;
 }
 
 function apiUrl(path: string): string {

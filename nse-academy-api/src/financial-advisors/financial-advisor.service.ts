@@ -253,6 +253,7 @@ export class FinancialAdvisorService {
         holdings: portfolio.consolidated,
       },
       totalRealizedGainKes: realizedGains.totalRealizedGainKes,
+      realizedIncludesEstimates: realizedGains.includesEstimates,
     };
   }
 

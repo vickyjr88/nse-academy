@@ -123,7 +123,7 @@ export default function ClientProfilePage() {
         <StatCard label="Portfolio value" value={kes(client.portfolio.totalMarketValueKes)} />
         <StatCard label="Unrealized gain/loss" value={kes(client.portfolio.totalUnrealizedGainKes)} tone={gainTone} />
         <StatCard
-          label="Realized gain/loss"
+          label={client.realizedIncludesEstimates ? "Realized gain/loss (includes estimates)" : "Realized gain/loss"}
           value={kes(client.totalRealizedGainKes)}
           tone={client.totalRealizedGainKes > 0 ? "positive" : client.totalRealizedGainKes < 0 ? "negative" : "neutral"}
         />

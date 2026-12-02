@@ -289,6 +289,8 @@ model Holding {
   // the trades (which only start at the statement's period) still ends on the statement's balance.
   openingQuantity Int    @default(0)
   openingCost     Float?
+  // True while that cost is an estimate (the import-day price); false once the member types the real one.
+  openingCostEstimated Boolean @default(false)
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
 
@@ -314,6 +316,8 @@ model Trade {
   source        String        @default("MANUAL") // MANUAL | CDSC_IMPORT (found on a statement; the price is an estimate)
   // Identifies the statement line a CDSC_IMPORT trade came from, so re-uploading never records it twice. Null for manual trades.
   statementKey  String?
+  // True while the price is an estimate (priced from stored market prices when found on a statement). Editing the price clears it.
+  priceEstimated Boolean      @default(false)
   createdAt     DateTime      @default(now())
   gainRecord    RealizedGain?
 

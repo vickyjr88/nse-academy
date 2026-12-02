@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { getAccessToken } from "@/lib/ebook";
 import { useSubscription } from "@/hooks/useSubscription";
 import { TierGate } from "@/components/TierGate";
+import { EstimateBadge } from "@/components/EstimateBadge";
 import OpenPositions from "./OpenPositions";
 import {
   type RealizedGainsSummary,
@@ -19,7 +20,7 @@ function currentYear(): number {
 }
 
 function toCsv(summary: RealizedGainsSummary): string {
-  const header = "Date,Ticker,Quantity,Proceeds (KES),Cost Basis (KES),Realized Gain/Loss (KES)";
+  const header = "Date,Ticker,Quantity,Proceeds (KES),Cost Basis (KES),Realized Gain/Loss (KES),Estimated";
   const rows = summary.trades.map((t) =>
     [
       new Date(t.tradeDate).toISOString().slice(0, 10),
@@ -28,6 +29,7 @@ function toCsv(summary: RealizedGainsSummary): string {
       t.proceedsKes.toFixed(2),
       t.costBasisKes.toFixed(2),
       t.realizedGainKes.toFixed(2),
+      t.estimated ? "yes" : "no",
     ].join(","),
   );
   return [header, ...rows].join("\n");
@@ -143,6 +145,22 @@ export default function PerformancePage() {
               {summary.totalRealizedGainKes >= 0 ? "+" : ""}
               KES {KES.format(summary.totalRealizedGainKes)}
             </p>
+            {summary.includesEstimates && (
+              <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+                <EstimateBadge /> <span className="ml-1">
+                  {summary.estimatedGainKes != null && (
+                    <>KES {KES.format(summary.estimatedGainKes)} of this is estimated. </>
+                  )}
+                  Some sales came from your CDSC statement, which shows quantities but no prices, so they use the market price
+                  on the day. Shares you held before your first recorded trade use an estimated cost. Enter your contract-note
+                  prices on{" "}
+                  <Link href="/dashboard/journal/trades" className="underline font-semibold">
+                    your trades
+                  </Link>{" "}
+                  and your real cost per share on your holdings to make these exact.
+                </span>
+              </p>
+            )}
           </div>
 
           <div className="mb-10">
@@ -164,7 +182,9 @@ export default function PerformancePage() {
                   <tbody>
                     {summary.byTicker.map((t) => (
                       <tr key={t.ticker} className="border-b border-gray-50 last:border-0">
-                        <td className="px-4 py-3 font-semibold text-gray-900">{t.ticker}</td>
+                        <td className="px-4 py-3 font-semibold text-gray-900">
+                          {t.ticker} {t.estimated && <EstimateBadge />}
+                        </td>
                         <td className="px-4 py-3 text-right text-gray-500">{t.tradeCount}</td>
                         <td className="px-4 py-3 text-right text-gray-900">KES {KES.format(t.proceedsKes)}</td>
                         <td className="px-4 py-3 text-right text-gray-500">KES {KES.format(t.costBasisKes)}</td>
@@ -207,7 +227,9 @@ export default function PerformancePage() {
                         <td className="px-4 py-3 text-gray-500">
                           {new Date(t.tradeDate).toLocaleDateString("en-KE")}
                         </td>
-                        <td className="px-4 py-3 font-semibold text-gray-900">{t.ticker}</td>
+                        <td className="px-4 py-3 font-semibold text-gray-900">
+                          {t.ticker} {t.estimated && <EstimateBadge />}
+                        </td>
                         <td className="px-4 py-3 text-right text-gray-900">{t.quantity.toLocaleString()}</td>
                         <td className="px-4 py-3 text-right text-gray-900">KES {KES.format(t.proceedsKes)}</td>
                         <td className="px-4 py-3 text-right text-gray-500">KES {KES.format(t.costBasisKes)}</td>

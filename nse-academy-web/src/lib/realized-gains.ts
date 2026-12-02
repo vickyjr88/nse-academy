@@ -14,6 +14,8 @@ export interface RealizedGain {
   costBasisKes: number;
   realizedGainKes: number;
   tradeDate: string;
+  /** True when the price or the cost came from an estimate (a trade found on a statement, or an estimated opening cost). */
+  estimated?: boolean;
   createdAt: string;
 }
 
@@ -23,10 +25,15 @@ export interface RealizedGainByTicker {
   proceedsKes: number;
   costBasisKes: number;
   tradeCount: number;
+  estimated?: boolean;
 }
 
 export interface RealizedGainsSummary {
   totalRealizedGainKes: number;
+  /** True when some of the gains were worked out from an estimated price or cost. */
+  includesEstimates?: boolean;
+  /** How much of the total comes from estimated gains. */
+  estimatedGainKes?: number;
   byTicker: RealizedGainByTicker[];
   trades: Omit<RealizedGain, "broker">[];
 }

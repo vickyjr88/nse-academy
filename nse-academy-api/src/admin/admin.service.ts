@@ -184,6 +184,7 @@ export class AdminService {
         holdings: portfolio.consolidated,
       },
       totalRealizedGainKes: realizedGains.totalRealizedGainKes,
+      realizedIncludesEstimates: realizedGains.includesEstimates,
       totalDividendsKes: dividendsTotal._sum.amountKes ?? 0,
       notificationsUnread,
       priceAlertsActive,

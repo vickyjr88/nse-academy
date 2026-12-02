@@ -47,6 +47,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/dashboard/brokers": "Open Broker Account",
   "/dashboard/stocks": "Stock Advisor",
   "/dashboard/journal": "Trade Journal",
+  "/dashboard/journal/trades": "My Trades",
   "/dashboard/journal/performance": "Portfolio Performance",
   "/dashboard/journal/allocation": "Portfolio Allocation",
   "/dashboard/research": "Research",

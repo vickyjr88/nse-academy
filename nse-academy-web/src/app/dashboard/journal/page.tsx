@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { getAccessToken } from "@/lib/ebook";
 import { useSubscription } from "@/hooks/useSubscription";
 import { TierGate } from "@/components/TierGate";
+import { EstimateBadge } from "@/components/EstimateBadge";
 import {
   type Broker,
   type CreateTradeInput,
@@ -172,7 +173,14 @@ export default function JournalPage() {
     setError("");
     try {
       const result = await importStatement(file);
-      setImportMessage(`Imported ${result.holdingsRead} holding(s) from ${result.filename}.`);
+      const t = result.trades;
+      const parts = [`Imported ${result.holdingsRead} holding(s) from ${result.filename}.`];
+      if (result.holdingsZeroed) parts.push(`${result.holdingsZeroed} holding(s) no longer on the statement were set to zero.`);
+      if (t?.recorded) parts.push(`${t.recorded} trade(s) found and recorded with estimated prices.`);
+      if (t?.notPriced.length) parts.push(`${t.notPriced.length} trade(s) could not be priced and were not recorded.`);
+      if (t?.otherMovements.length) parts.push(`${t.otherMovements.length} other movement(s), such as transfers or bonus issues, were not recorded.`);
+      if (t?.unreadable.length) parts.push(`The trades for ${t.unreadable.join(", ")} could not be read reliably and were not recorded.`);
+      setImportMessage(parts.join(" "));
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to import statement");
@@ -210,6 +218,12 @@ export default function JournalPage() {
           </p>
         </div>
         <div className="flex gap-3">
+          <Link
+            href="/dashboard/journal/trades"
+            className="inline-flex items-center justify-center h-11 px-5 font-semibold text-gray-600 border border-gray-200 hover:bg-gray-50 rounded-xl transition-all text-sm"
+          >
+            My Trades
+          </Link>
           <Link
             href="/dashboard/journal/performance"
             className="inline-flex items-center justify-center h-11 px-5 font-semibold text-gray-600 border border-gray-200 hover:bg-gray-50 rounded-xl transition-all text-sm"
@@ -448,7 +462,12 @@ export default function JournalPage() {
 
       {/* Trade history */}
       <div>
-        <h2 className="text-lg font-bold text-gray-900 mb-4">Trade History</h2>
+        <div className="mb-4 flex items-baseline justify-between gap-3">
+          <h2 className="text-lg font-bold text-gray-900">Trade History</h2>
+          <Link href="/dashboard/journal/trades" className="text-sm font-semibold text-emerald-700 hover:underline">
+            See all your trades →
+          </Link>
+        </div>
         {trades.length === 0 ? (
           <p className="text-sm text-gray-400">No trades logged yet.</p>
         ) : (
@@ -485,7 +504,9 @@ export default function JournalPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right text-gray-900">{t.quantity.toLocaleString()}</td>
-                    <td className="px-4 py-3 text-right text-gray-900">{KES.format(t.pricePerShare)}</td>
+                    <td className="px-4 py-3 text-right text-gray-900">
+                      {KES.format(t.pricePerShare)} {t.priceEstimated && <EstimateBadge />}
+                    </td>
                     <td className="px-4 py-3 text-right text-gray-500">{KES.format(t.feesKes)}</td>
                     <td className="px-4 py-3 text-right font-semibold text-gray-900">
                       {KES.format(t.totalKes)}

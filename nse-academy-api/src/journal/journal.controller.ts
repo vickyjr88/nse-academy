@@ -42,10 +42,22 @@ export class JournalController {
     @Req() req: { user: { id: string } },
     @Query('page') page = '1',
     @Query('limit') limit = '50',
+    @Query('ticker') ticker?: string,
+    @Query('side') side?: string,
+    @Query('source') source?: string,
+    @Query('brokerId') brokerId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     return this.journal.listTrades(req.user.id, {
-      page: parseInt(page, 10),
-      limit: parseInt(limit, 10),
+      page: Math.max(1, parseInt(page, 10) || 1),
+      limit: Math.min(200, Math.max(1, parseInt(limit, 10) || 50)),
+      ticker,
+      side,
+      source,
+      brokerId,
+      from,
+      to,
     });
   }
 

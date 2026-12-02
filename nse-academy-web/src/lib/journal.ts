@@ -23,6 +23,8 @@ export interface Trade {
   tradeDate: string;
   notes: string | null;
   source: "MANUAL" | "CDSC_IMPORT";
+  /** True while the price is an estimate (a trade found on a CDSC statement). Editing the price clears it. */
+  priceEstimated?: boolean;
   createdAt: string;
 }
 
@@ -62,6 +64,17 @@ export interface Portfolio {
   totalUnrealizedGainKes: number;
 }
 
+/** What a statement import did with the trades it found. Present on the import response only. */
+export interface StatementTradeReport {
+  recorded: number;
+  alreadyRecorded: number;
+  matchedYours: number;
+  notPriced: { ticker: string; date: string; side: string; quantity: number }[];
+  otherMovements: { ticker: string; date: string; particulars: string; quantity: number }[];
+  unreadable: string[];
+  outOfStep: string[];
+}
+
 export interface StatementImportRecord {
   id: string;
   filename: string;
@@ -72,6 +85,8 @@ export interface StatementImportRecord {
   status: "completed" | "failed";
   error: string | null;
   createdAt: string;
+  holdingsZeroed?: number;
+  trades?: StatementTradeReport;
 }
 
 export interface CreateTradeInput {
@@ -107,18 +122,42 @@ export function listBrokers(): Promise<Broker[]> {
   return fetch(apiUrl("/brokers")).then((r) => handle<Broker[]>(r));
 }
 
+export interface TradeSummary {
+  count: number;
+  buys: number;
+  sells: number;
+  boughtKes: number;
+  soldKes: number;
+  feesKes: number;
+  estimatedCount: number;
+}
+
 export interface PaginatedTrades {
   data: Trade[];
   total: number;
   page: number;
   limit: number;
   totalPages: number;
+  /** Totals over every trade the filters match, not just this page. */
+  summary?: TradeSummary;
+  /** Every stock the member has traded, for the filter list. */
+  tickers?: string[];
 }
 
-export function listTrades(params?: { page?: number; limit?: number }): Promise<PaginatedTrades> {
+export interface TradeFilters {
+  page?: number;
+  limit?: number;
+  ticker?: string;
+  side?: "BUY" | "SELL";
+  source?: "MANUAL" | "CDSC_IMPORT";
+  brokerId?: string;
+  from?: string;
+  to?: string;
+}
+
+export function listTrades(params?: TradeFilters): Promise<PaginatedTrades> {
   const qs = new URLSearchParams();
-  if (params?.page) qs.set("page", String(params.page));
-  if (params?.limit) qs.set("limit", String(params.limit));
+  for (const [k, v] of Object.entries(params ?? {})) if (v !== undefined && v !== "") qs.set(k, String(v));
   return fetch(apiUrl(`/journal/trades?${qs.toString()}`), { headers: authHeaders() }).then((r) =>
     handle<PaginatedTrades>(r),
   );

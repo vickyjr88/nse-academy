@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketDataService } from '../market-data/market-data.service';
 import { CreateTradeDto } from './dto/create-trade.dto';
@@ -89,7 +90,7 @@ export class JournalService {
           costBasisKes,
           realizedGainKes: proceedsKes - costBasisKes,
           tradeDate: t.tradeDate,
-          estimated: t.source === 'CDSC_IMPORT' || openingQuantity > 0,
+          estimated: t.priceEstimated || (openingQuantity > 0 && (current?.openingCostEstimated ?? true)),
         });
 
         quantity -= t.quantity;
@@ -148,23 +149,48 @@ export class JournalService {
     }
   }
 
-  async listTrades(userId: string, params: { page: number; limit: number }) {
+  async listTrades(
+    userId: string,
+    params: { page: number; limit: number; ticker?: string; side?: string; source?: string; brokerId?: string; from?: string; to?: string },
+  ) {
     const { page, limit } = params;
     const skip = (page - 1) * limit;
-    const where = { userId };
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const where: Prisma.TradeWhereInput = { userId };
+    if (params.ticker?.trim()) where.ticker = params.ticker.trim().toUpperCase();
+    if (params.side === 'BUY' || params.side === 'SELL') where.side = params.side;
+    if (params.source === 'MANUAL' || params.source === 'CDSC_IMPORT') where.source = params.source;
+    if (params.brokerId) where.brokerId = params.brokerId;
+    const range: { gte?: Date; lt?: Date } = {};
+    if (params.from && day.test(params.from)) range.gte = new Date(`${params.from}T00:00:00Z`);
+    if (params.to && day.test(params.to)) range.lt = new Date(new Date(`${params.to}T00:00:00Z`).getTime() + 86_400_000);
+    if (range.gte || range.lt) where.tradeDate = range;
 
-    const [data, total] = await Promise.all([
+    const [data, total, figures, owned] = await Promise.all([
       this.prisma.trade.findMany({
         where,
         include: { broker: true },
-        orderBy: { tradeDate: 'desc' },
+        orderBy: [{ tradeDate: 'desc' }, { createdAt: 'desc' }],
         skip,
         take: limit,
       }),
       this.prisma.trade.count({ where }),
+      this.prisma.trade.findMany({ where, select: { side: true, totalKes: true, feesKes: true, priceEstimated: true } }),
+      this.prisma.trade.findMany({ where: { userId }, select: { ticker: true }, distinct: ['ticker'], orderBy: { ticker: 'asc' } }),
     ]);
 
-    return { data, total, page, limit, totalPages: Math.ceil(total / limit) };
+    // Totals over everything the filters match (not just this page).
+    const summary = {
+      count: figures.length,
+      buys: figures.filter((t) => t.side === 'BUY').length,
+      sells: figures.filter((t) => t.side === 'SELL').length,
+      boughtKes: figures.filter((t) => t.side === 'BUY').reduce((n, t) => n + t.totalKes, 0),
+      soldKes: figures.filter((t) => t.side === 'SELL').reduce((n, t) => n + t.totalKes, 0),
+      feesKes: figures.reduce((n, t) => n + t.feesKes, 0),
+      estimatedCount: figures.filter((t) => t.priceEstimated).length,
+    };
+
+    return { data, total, page, limit, totalPages: Math.ceil(total / limit), summary, tickers: owned.map((t) => t.ticker) };
   }
 
   async createTrade(userId: string, dto: CreateTradeDto) {
@@ -220,6 +246,8 @@ export class JournalService {
         totalKes,
         tradeDate: dto.tradeDate ? new Date(dto.tradeDate) : existing.tradeDate,
         notes: dto.notes ?? existing.notes,
+        // The member has now supplied the real price.
+        priceEstimated: dto.pricePerShare != null ? false : existing.priceEstimated,
       },
     });
 
@@ -269,6 +297,12 @@ export class JournalService {
   async setHoldingCost(userId: string, holdingId: string, avgCost: number) {
     const holding = await this.prisma.holding.findUnique({ where: { id: holdingId } });
     if (!holding || holding.userId !== userId) throw new NotFoundException('Holding not found');
+    // A holding anchored to a statement has opening shares costed at an estimate: the cost the member types is the real cost
+    // of those shares, so keep it as the opening cost and work the gains out again.
+    if (holding.openingQuantity > 0) {
+      await this.prisma.holding.update({ where: { id: holdingId }, data: { openingCost: avgCost, openingCostEstimated: false } });
+      await this.syncHolding(userId, holding.brokerId, holding.ticker, holding.companyName);
+    }
     const updated = await this.prisma.holding.update({
       where: { id: holdingId },
       data: { avgCost, costSource: 'MANUAL', costDate: new Date() },
@@ -383,7 +417,7 @@ export class JournalService {
 
     const byTickerMap = new Map<
       string,
-      { ticker: string; realizedGainKes: number; proceedsKes: number; costBasisKes: number; tradeCount: number }
+      { ticker: string; realizedGainKes: number; proceedsKes: number; costBasisKes: number; tradeCount: number; estimated: boolean }
     >();
     for (const t of trades) {
       const existing = byTickerMap.get(t.ticker);
@@ -392,6 +426,7 @@ export class JournalService {
         existing.proceedsKes += t.proceedsKes;
         existing.costBasisKes += t.costBasisKes;
         existing.tradeCount += 1;
+        existing.estimated = existing.estimated || t.estimated;
       } else {
         byTickerMap.set(t.ticker, {
           ticker: t.ticker,
@@ -399,12 +434,18 @@ export class JournalService {
           proceedsKes: t.proceedsKes,
           costBasisKes: t.costBasisKes,
           tradeCount: 1,
+          estimated: t.estimated,
         });
       }
     }
 
+    // Gains worked out from an estimated price or cost are flagged so screens can say so.
+    const estimatedGainKes = trades.filter((t) => t.estimated).reduce((sum, t) => sum + t.realizedGainKes, 0);
+
     return {
       totalRealizedGainKes,
+      includesEstimates: trades.some((t) => t.estimated),
+      estimatedGainKes,
       byTicker: Array.from(byTickerMap.values()).sort((a, b) => b.realizedGainKes - a.realizedGainKes),
       trades,
     };
@@ -652,6 +693,7 @@ export class JournalService {
             notes: 'Found on your CDSC statement. The quantity is from the statement; the price is the last recorded market price on or before that day, so it is an estimate. Edit it to your contract-note price.',
             source: 'CDSC_IMPORT',
             statementKey: key,
+            priceEstimated: true,
           },
         });
         out.recorded += 1;
@@ -673,8 +715,11 @@ export class JournalService {
       const holding = await this.prisma.holding.findUnique({ where: { userId_brokerId_ticker: { userId, brokerId: t.brokerId, ticker: t.ticker } } });
       if (!holding) continue;
       // The opening shares cost what the holding was already costed at (typed by the member, or the import estimate).
-      const openingCost = holding.openingQuantity > 0 && holding.openingCost != null ? holding.openingCost : holding.avgCost;
-      await this.prisma.holding.update({ where: { id: holding.id }, data: { openingQuantity, openingCost } });
+      const keep = holding.openingQuantity > 0 && holding.openingCost != null;
+      const openingCost = keep ? holding.openingCost : holding.avgCost;
+      // Only a cost the member typed themselves is real; the import-day price and trade averages are estimates.
+      const openingCostEstimated = keep ? holding.openingCostEstimated : holding.costSource !== 'MANUAL';
+      await this.prisma.holding.update({ where: { id: holding.id }, data: { openingQuantity, openingCost, openingCostEstimated } });
       await this.syncHolding(userId, t.brokerId, t.ticker, holding.companyName);
     }
     return out;

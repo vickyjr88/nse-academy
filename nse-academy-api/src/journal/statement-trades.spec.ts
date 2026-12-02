@@ -53,6 +53,8 @@ function make(prices: { ticker: string; price: number; at: string }[] = [{ ticke
         trades.push(t);
         return t;
       },
+      findUnique: async ({ where }: any) => trades.find((t) => t.id === where.id) ?? null,
+      update: async ({ where, data }: any) => Object.assign(trades.find((t) => t.id === where.id), data),
       findMany: async ({ where }: any) => trades.filter((t) => t.userId === where.userId && t.brokerId === where.brokerId && t.ticker === where.ticker).sort((a, b) => a.tradeDate - b.tradeDate),
     },
     realizedGain: {
@@ -179,4 +181,29 @@ describe('JournalService.importStatement - trades found on a statement', () => {
     expect(r.trades.outOfStep).toEqual(['SCOM']);
     expect(scom().quantity).toBe(500);
   });
+
+  it('flags a recorded trade as having an estimated price', async () => {
+    const { svc, trades } = make();
+    parsed = stmt(5000, 4000, [mv('2026-07-14', 'SELL', 1000, 4000)]);
+    await upload(svc);
+    expect(trades[0].priceEstimated).toBe(true);
+  });
+
+  it('clears the trade estimate when the member edits the price, and the gain stays estimated until they also give the real opening cost', async () => {
+    const { svc, trades, gains, scom } = make();
+    parsed = stmt(5000, 4000, [mv('2026-07-14', 'SELL', 1000, 4000)]);
+    await upload(svc);
+    expect([...gains.values()][0].estimated).toBe(true);
+
+    await svc.updateTrade('u1', trades[0].id, { pricePerShare: 31.2 } as never);
+    expect(trades[0].priceEstimated).toBe(false);
+    // The 5,000 opening shares are still costed at the import-day price.
+    expect([...gains.values()][0].estimated).toBe(true);
+
+    await svc.setHoldingCost('u1', scom().id, 25);
+    const g = [...gains.values()][0];
+    expect(g.estimated).toBe(false);
+    expect(g.costBasisKes).toBeCloseTo(1000 * 25);
+  });
 });
+

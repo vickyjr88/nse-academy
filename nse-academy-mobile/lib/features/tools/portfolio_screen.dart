@@ -36,9 +36,9 @@ Future<void> importStatement(BuildContext context, WidgetRef ref) async {
   if (bytes.length > 10 * 1024 * 1024) return showMessage(context, 'That file is too large. Statements must be under 10 MB.');
   showMessage(context, 'Reading your statement…');
   try {
-    final n = await ref.read(memberRepositoryProvider).importStatement(bytes, file.name);
+    final r = await ref.read(memberRepositoryProvider).importStatement(bytes, file.name);
     refreshJournal(ref);
-    if (context.mounted) showMessage(context, n > 0 ? 'Imported $n ${n == 1 ? 'holding' : 'holdings'}. Costs are estimates until you enter the real ones.' : 'Statement imported.');
+    if (context.mounted) showMessage(context, r.holdings > 0 ? '${r.summary} Costs are estimates until you enter the real ones.' : r.summary);
   } on ApiException catch (e) {
     if (context.mounted) showMessage(context, e.message);
   }
@@ -298,6 +298,10 @@ class _Trades extends ConsumerWidget {
           child: ListView(padding: const EdgeInsets.fromLTRB(Gap.screen, 8, Gap.screen, 32), children: [
             Text('${page.total} ${page.total == 1 ? 'trade' : 'trades'}', style: AppText.caption(c.textSecondary)),
             const SizedBox(height: 8),
+            if (page.trades.any((t) => t.priceEstimated)) ...[
+              _EstimateNote(text: 'Trades found on your statement use the market price on the day, because statements show quantities but no prices. Tap one to enter the price from your contract note.'),
+              const SizedBox(height: 10),
+            ],
             for (final t in page.trades)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -312,7 +316,7 @@ class _Trades extends ConsumerWidget {
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(t.ticker, style: AppText.body(c.textPrimary).copyWith(fontWeight: FontWeight.w700)),
-                          Text('${formatInt(t.quantity)} @ ${formatPrice(t.price)}', style: AppText.caption(c.textSecondary)),
+                          Row(children: [Flexible(child: Text('${formatInt(t.quantity)} @ ${formatPrice(t.price)}', style: AppText.caption(c.textSecondary))), if (t.priceEstimated) ...[const SizedBox(width: 6), const _EstimateTag()]]),
                           Text('${formatDate(t.date)}${t.brokerName.isEmpty ? '' : ' · ${t.brokerName}'}${t.imported ? ' · imported' : ''}', style: AppText.caption(c.textMuted)),
                         ]),
                       ),
@@ -415,7 +419,7 @@ class _Gains extends ConsumerWidget {
         return RefreshIndicator(
           onRefresh: () async => refreshJournal(ref),
           child: ListView(padding: const EdgeInsets.fromLTRB(Gap.screen, 8, Gap.screen, 32), children: [
-            SurfaceCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('REALISED GAIN', style: AppText.caption(c.textSecondary).copyWith(letterSpacing: 0.6, fontWeight: FontWeight.w700)), const SizedBox(height: 6), GainText(g.total, style: AppText.price(c.textPrimary).copyWith(fontSize: 26))])),
+            SurfaceCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('REALISED GAIN', style: AppText.caption(c.textSecondary).copyWith(letterSpacing: 0.6, fontWeight: FontWeight.w700)), const SizedBox(height: 6), GainText(g.total, style: AppText.price(c.textPrimary).copyWith(fontSize: 26)), if (g.includesEstimates) ...[const SizedBox(height: 10), _EstimateNote(text: '${g.estimatedGain != 0 ? '${formatKes(g.estimatedGain)} of this is estimated. ' : ''}Some sales came from your statement, which has no prices, so they use the market price on the day, and shares held before your first recorded trade use an estimated cost. Enter real prices on your trades and the real cost on your holdings to make this exact.')]])),
             const SizedBox(height: Gap.section),
             Text('By stock', style: AppText.h3(c.textPrimary)),
             const SizedBox(height: 10),
@@ -425,7 +429,7 @@ class _Gains extends ConsumerWidget {
                 child: SurfaceCard(
                   padding: const EdgeInsets.all(14),
                   child: Row(children: [
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(r.ticker, style: AppText.body(c.textPrimary).copyWith(fontWeight: FontWeight.w700)), Text('${r.trades} ${r.trades == 1 ? 'sale' : 'sales'} · proceeds ${formatKes(r.proceeds)}', style: AppText.caption(c.textSecondary))])),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Row(children: [Text(r.ticker, style: AppText.body(c.textPrimary).copyWith(fontWeight: FontWeight.w700)), if (r.estimated) ...[const SizedBox(width: 8), const _EstimateTag()]]), Text('${r.trades} ${r.trades == 1 ? 'sale' : 'sales'} · proceeds ${formatKes(r.proceeds)}', style: AppText.caption(c.textSecondary))])),
                     GainText(r.gain, bare: true, style: AppText.metric(c.textPrimary).copyWith(fontSize: 15)),
                   ]),
                 ),
@@ -437,3 +441,39 @@ class _Gains extends ConsumerWidget {
     );
   }
 }
+
+// ---- estimate markers
+
+/// A small "Estimate" tag for a price or gain that was worked out rather than entered by the member.
+class _EstimateTag extends StatelessWidget {
+  const _EstimateTag();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Semantics(
+      label: 'Estimate',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(color: c.warning.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(4), border: Border.all(color: c.warning.withValues(alpha: 0.45))),
+        child: Text('ESTIMATE', style: AppText.caption(c.warning).copyWith(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
+      ),
+    );
+  }
+}
+
+class _EstimateNote extends StatelessWidget {
+  const _EstimateNote({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: c.warning.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(10), border: Border.all(color: c.warning.withValues(alpha: 0.35))),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [const _EstimateTag(), const SizedBox(width: 8), Expanded(child: Text(text, style: AppText.caption(c.textPrimary)))]),
+    );
+  }
+}
+

@@ -183,7 +183,7 @@ class Broker {
 List<Broker> parseBrokers(dynamic json) => _list(json).map(Broker.fromJson).where((b) => b.id.isNotEmpty).toList();
 
 class Trade {
-  const Trade({required this.id, required this.brokerId, required this.brokerName, required this.ticker, required this.isBuy, required this.quantity, required this.price, required this.fees, required this.total, required this.date, this.notes, this.imported = false});
+  const Trade({required this.id, required this.brokerId, required this.brokerName, required this.ticker, required this.isBuy, required this.quantity, required this.price, required this.fees, required this.total, required this.date, this.notes, this.imported = false, this.priceEstimated = false});
   final String id;
   final String brokerId;
   final String brokerName;
@@ -196,6 +196,8 @@ class Trade {
   final DateTime date;
   final String? notes;
   final bool imported;
+  /// True while the price is an estimate (a trade found on a CDS statement). Editing the price clears it.
+  final bool priceEstimated;
 
   factory Trade.fromJson(Map<String, dynamic> j) => Trade(
         id: _s(j['id']),
@@ -210,6 +212,7 @@ class Trade {
         date: _t(j['tradeDate']),
         notes: _sn(j['notes']),
         imported: _s(j['source']) == 'CDSC_IMPORT',
+        priceEstimated: j['priceEstimated'] == true,
       );
 }
 
@@ -268,24 +271,55 @@ class Portfolio {
   }
 }
 
+/// What a statement import did: holdings read, holdings set to zero, and the trades it found.
+class StatementImportResult {
+  const StatementImportResult({required this.holdings, this.zeroed = 0, this.tradesRecorded = 0, this.tradesNotPriced = 0, this.otherMovements = 0, this.unreadable = 0});
+  final int holdings;
+  final int zeroed;
+  final int tradesRecorded;
+  final int tradesNotPriced;
+  final int otherMovements;
+  final int unreadable;
+
+  /// One plain sentence for a snackbar.
+  String get summary {
+    String plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+    if (holdings == 0) return 'Statement imported.';
+    final parts = <String>['Imported ${plural(holdings, 'holding', 'holdings')}.'];
+    if (zeroed > 0) parts.add('${plural(zeroed, 'holding', 'holdings')} no longer on the statement set to zero.');
+    if (tradesRecorded > 0) parts.add('${plural(tradesRecorded, 'trade', 'trades')} found, with estimated prices: open Trades to enter the real ones.');
+    if (tradesNotPriced > 0) parts.add('${plural(tradesNotPriced, 'trade', 'trades')} could not be priced and were not recorded.');
+    if (otherMovements > 0) parts.add('${plural(otherMovements, 'other movement', 'other movements')} (transfers, bonus issues) not recorded.');
+    if (unreadable > 0) parts.add('Trades for ${plural(unreadable, 'stock', 'stocks')} could not be read reliably.');
+    return parts.join(' ');
+  }
+}
+
 class RealizedByTicker {
-  const RealizedByTicker({required this.ticker, required this.gain, required this.proceeds, required this.cost, required this.trades});
+  const RealizedByTicker({required this.ticker, required this.gain, required this.proceeds, required this.cost, required this.trades, this.estimated = false});
   final String ticker;
   final double gain;
   final double proceeds;
   final double cost;
   final int trades;
+  /// True when part of this gain is worked out from an estimated price or cost.
+  final bool estimated;
 }
 
 class RealizedGains {
-  const RealizedGains({required this.total, required this.byTicker});
+  const RealizedGains({required this.total, required this.byTicker, this.includesEstimates = false, this.estimatedGain = 0});
   final double total;
   final List<RealizedByTicker> byTicker;
+  final bool includesEstimates;
+  /// How much of the total comes from estimated gains.
+  final double estimatedGain;
   factory RealizedGains.fromJson(dynamic json) {
     final j = _map(json);
     return RealizedGains(
       total: _d(j['totalRealizedGainKes']),
-      byTicker: _list(j['byTicker']).map((r) => RealizedByTicker(ticker: _s(r['ticker']).toUpperCase(), gain: _d(r['realizedGainKes']), proceeds: _d(r['proceedsKes']), cost: _d(r['costBasisKes']), trades: _i(r['tradeCount']))).toList(),
+      includesEstimates: j['includesEstimates'] == true,
+      estimatedGain: _d(j['estimatedGainKes']),
+      byTicker: _list(j['byTicker']).map((r) => RealizedByTicker(ticker: _s(r['ticker']).toUpperCase(), gain: _d(r['realizedGainKes']), proceeds: _d(r['proceedsKes']), cost: _d(r['costBasisKes']), trades: _i(r['tradeCount']), estimated: r['estimated'] == true)).toList(),
     );
   }
 }

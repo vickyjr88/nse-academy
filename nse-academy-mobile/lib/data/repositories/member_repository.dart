@@ -62,10 +62,14 @@ class MemberRepository {
   Future<void> updateTrade(String id, Map<String, dynamic> body) => _put('journal/trades/$id', body);
   Future<void> deleteTrade(String id) => _delete('journal/trades/$id');
   Future<void> setHoldingCost(String holdingId, double avgCost) => _put('journal/holdings/${Uri.encodeComponent(holdingId)}/cost', {'avgCost': avgCost});
-  /// Reads a CDS statement PDF and seeds holdings from it. Returns how many holdings were found.
-  Future<int> importStatement(List<int> bytes, String filename) async {
+  /// Reads a CDS statement PDF, brings holdings up to date from it and records the trades it shows.
+  Future<StatementImportResult> importStatement(List<int> bytes, String filename) async {
     final j = await _api.postPdf(_uri('journal/statements/import'), bytes: bytes, filename: filename, headers: await _auth());
-    return j is Map && j['holdingsRead'] is num ? (j['holdingsRead'] as num).toInt() : 0;
+    final m = j is Map ? j : const {};
+    int n(dynamic v) => v is num ? v.toInt() : 0;
+    int count(dynamic v) => v is List ? v.length : 0;
+    final t = m['trades'] is Map ? m['trades'] as Map : const {};
+    return StatementImportResult(holdings: n(m['holdingsRead']), zeroed: n(m['holdingsZeroed']), tradesRecorded: n(t['recorded']), tradesNotPriced: count(t['notPriced']), otherMovements: count(t['otherMovements']), unreadable: count(t['unreadable']));
   }
 
   Future<RealizedGains> realizedGains({int? year}) async => RealizedGains.fromJson(await _get('journal/realized-gains', {'year': ?(year == null ? null : '$year')}));

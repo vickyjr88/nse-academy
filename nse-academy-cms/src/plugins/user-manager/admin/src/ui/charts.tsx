@@ -32,7 +32,7 @@ function TipBox({ active, payload, label, fmt, labelFmt }: any) {
 const noAxisLine = { stroke: 'transparent' } as const;
 
 /** A smooth filled trend over time. With several series they are stacked. */
-export function AreaTrend({ data, series, x = 'day', height = 220, format, xFormat = shortDay, stacked = false }: { data: Datum[]; series: Series[]; x?: string; height?: number; format?: (n: number) => string; xFormat?: (s: string) => string; stacked?: boolean }) {
+export function AreaTrend({ data, series, x = 'day', height = 220, format, xFormat = shortDay, stacked = false, zoom = false }: { data: Datum[]; series: Series[]; x?: string; height?: number; format?: (n: number) => string; xFormat?: (s: string) => string; stacked?: boolean; zoom?: boolean }) {
   const p = usePalette();
   if (!data.length) return <EmptyState title="No data yet" />;
   return (
@@ -52,7 +52,7 @@ export function AreaTrend({ data, series, x = 'day', height = 220, format, xForm
           </defs>
           <CartesianGrid vertical={false} stroke={p.soft} />
           <XAxis dataKey={x} tickFormatter={xFormat} tick={{ fill: p.faint, fontSize: 11 }} axisLine={noAxisLine} tickLine={false} minTickGap={28} />
-          <YAxis tickFormatter={(v) => (format ? format(v) : compact(v))} tick={{ fill: p.faint, fontSize: 11 }} axisLine={noAxisLine} tickLine={false} width={format ? 64 : 44} allowDecimals={false} />
+          <YAxis tickFormatter={(v) => (format ? format(v) : compact(v))} tick={{ fill: p.faint, fontSize: 11 }} axisLine={noAxisLine} tickLine={false} width={format ? 64 : 44} allowDecimals={false} domain={zoom ? [(lo: number) => Math.floor(lo - 1), (hi: number) => Math.ceil(hi + 1)] : undefined} />
           <Tooltip content={<TipBox fmt={format} labelFmt={xFormat} />} cursor={{ stroke: p.border }} />
           {series.map((s, i) => {
             const c = s.color ?? p.series[i % p.series.length];

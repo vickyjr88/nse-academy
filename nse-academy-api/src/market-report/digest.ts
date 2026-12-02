@@ -98,12 +98,24 @@ export function buildDigestWatchlist(tickers: string[], series: Map<string, Dail
   return items.sort((a, b) => Math.abs(b.dayChangePct ?? 0) - Math.abs(a.dayChangePct ?? 0) || a.ticker.localeCompare(b.ticker));
 }
 
+export interface DigestUpcoming {
+  ticker: string;
+  headline: string;
+  /** YYYY-MM-DD: the day the share register closes. */
+  booksCloseOn: string;
+}
+
+const MAX_UPCOMING_ROWS = 5;
+const shortDate = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 export interface DigestInput {
   firstName: string;
   report: DigestReport;
   portfolio: DigestPortfolio | null;
   /** Stocks the member follows that are not already in their portfolio. */
   watchlist?: DigestWatchItem[];
+  /** Dividends and other announcements for their stocks whose register closes soon. */
+  upcoming?: DigestUpcoming[];
   /** How many stocks they follow in all, so "none yet" can be told from "all of them are held". */
   followedCount?: number;
   isPremium: boolean;
@@ -169,6 +181,17 @@ export function renderDigest(i: DigestInput): { subject: string; html: string; t
       `<p style="margin:0 0 6px;padding:12px 14px;background:#f4f4f5;font-size:14px;line-height:1.55;color:#18181b;"><strong>Make this digest yours.</strong> Pick the stocks you follow and their closing price and move will be here every evening. <a href="${i.siteUrl}/dashboard/watchlist" style="color:#047857;font-weight:700;">Choose your stocks</a>.</p>`,
     );
   }
+  const coming = i.upcoming ?? [];
+  if (coming.length) {
+    parts.push(
+      sectionHeading('Coming up for your stocks', 'register closing soon'),
+      dataTable(
+        [{ header: 'Stock' }, { header: 'What' }, { header: 'Books close', align: 'right' }],
+        coming.slice(0, MAX_UPCOMING_ROWS).map((c) => [`<strong>${escapeHtml(c.ticker)}</strong>`, escapeHtml(c.headline), shortDate(c.booksCloseOn)]),
+      ),
+      `<p style="margin:8px 0 0;font-size:12px;color:#52525b;">Be a shareholder by the day the register closes to qualify. NSE trades settle in three trading days, so buy earlier. <a href="${i.siteUrl}/dividends" style="color:#047857;">See the dividend calendar</a>.</p>`,
+    );
+  }
   parts.push(
     sectionHeading('The market', report.shortLabel),
     statRows(marketStats),
@@ -195,6 +218,7 @@ export function renderDigest(i: DigestInput): { subject: string; html: string; t
     bodyText: [
       `Hi ${first}, ${report.summary}`,
       portfolio ? `Your portfolio: ${kes(portfolio.valueKes)}${portfolio.dayChangePct != null ? `, ${portfolio.dayChangePct >= 0 ? '+' : ''}${portfolio.dayChangePct.toFixed(2)}% on the day` : ''}.` : '',
+      coming.length ? `Coming up for your stocks: ${coming.slice(0, MAX_UPCOMING_ROWS).map((c) => `${c.ticker}, ${c.headline}, books close ${shortDate(c.booksCloseOn)}`).join('; ')}.` : '',
       watch.length ? `Stocks you follow: ${watch.slice(0, MAX_WATCH_ROWS).map((w) => `${w.ticker} ${px(w.price)}${w.dayChangePct != null ? ` (${plainPct(w.dayChangePct)})` : ''}`).join(', ')}.` : !portfolio && !(i.followedCount && i.followedCount > 0) ? `Pick the stocks you follow to see them here: ${i.siteUrl}/dashboard/watchlist` : '',
       `Risers: ${f.gainers.slice(0, MOVER_ROWS).map((m) => `${m.ticker} ${m.changePct >= 0 ? '+' : ''}${m.changePct.toFixed(2)}%`).join(', ')}.`,
       `Fallers: ${f.losers.slice(0, MOVER_ROWS).map((m) => `${m.ticker} ${m.changePct.toFixed(2)}%`).join(', ')}.`,

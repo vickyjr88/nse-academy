@@ -84,7 +84,7 @@ export class AdminNotifierService {
     });
     for (const email of to) {
       try {
-        await this.brevo.sendTransactional({
+        const result = await this.brevo.sendTransactional({
           to: { email },
           subject: input.subject,
           htmlContent,
@@ -93,6 +93,8 @@ export class AdminNotifierService {
           tags: ['admin-alert', ...(input.tags ?? [])],
           ignoreSuppression: true,
         });
+        // sendTransactional reports a refusal instead of throwing, so look: an alert that did not leave must not pass silently.
+        if (result && result.sent === false) this.logger.error(`Admin alert "${input.subject}" to ${email} was NOT sent: ${result.reason}`);
       } catch (err) {
         this.logger.error(`Admin alert "${input.subject}" to ${email} failed: ${(err as Error).message}`);
       }

@@ -9,8 +9,8 @@ import { loadDailyCloses } from '../market-data/price-history';
 import { eatDayBounds } from '../reports/report-helpers';
 import { previousWeekday } from '../market-data/session-clock';
 import { MarketReportService } from './market-report.service';
-import { DigestReport, buildDigestPortfolio, buildDigestWatchlist, digestToken, renderDigest, verifyDigestToken } from './digest';
-import { publicSiteUrl } from '../site-url';
+import { DigestReport, DigestUpcoming, buildDigestPortfolio, buildDigestWatchlist, digestToken, renderDigest, verifyDigestToken } from './digest';
+import { publicApiUrl, publicSiteUrl } from '../site-url';
 
 export interface DigestRun {
   session: string | null;
@@ -118,6 +118,8 @@ export class MarketDigestService {
       where: {
         digestEnabled: true,
         digestOptedOutAt: null,
+        // Only addresses the member has confirmed: a mistyped one would bounce and cost a send each night.
+        emailVerifiedAt: { not: null },
         AND: { OR: [{ digestLastSentOn: null }, { digestLastSentOn: { not: report.sessionYmd } }] },
       },
       select: { id: true, email: true, name: true },
@@ -137,7 +139,7 @@ export class MarketDigestService {
           } else sent++;
           continue;
         }
-        if ((await this.sendFor(u.id, report)) === 'sent') sent++;
+        if ((await this.sendFor(u.id, report, {}, now)) === 'sent') sent++;
       } catch (err) {
         const message = (err as Error).message;
         if (err instanceof DigestBlockedError) {
@@ -162,8 +164,23 @@ export class MarketDigestService {
     };
   }
 
+  /** Announcements for these stocks whose register closes in the next two weeks, soonest first. */
+  private async upcomingFor(tickers: string[], now: Date): Promise<DigestUpcoming[]> {
+    if (tickers.length === 0) return [];
+    const today = eatDayBounds(now, 0).ymd;
+    const from = new Date(`${today}T00:00:00Z`);
+    const to = new Date(from.getTime() + 14 * 86_400_000);
+    const rows = await this.prisma.corporateAction.findMany({
+      where: { status: 'published', ticker: { in: tickers }, booksCloseOn: { gte: from, lte: to } },
+      orderBy: { booksCloseOn: 'asc' },
+      select: { ticker: true, headline: true, booksCloseOn: true },
+      take: 10,
+    });
+    return rows.flatMap((r) => (r.booksCloseOn ? [{ ticker: r.ticker, headline: r.headline, booksCloseOn: r.booksCloseOn.toISOString().slice(0, 10) }] : []));
+  }
+
   /** Sends one member their digest and records it. `force` ignores the sent-today mark (admin test). */
-  async sendFor(userId: string, report: DigestReport, opts: { force?: boolean } = {}): Promise<'sent' | 'already-sent'> {
+  async sendFor(userId: string, report: DigestReport, opts: { force?: boolean } = {}, now = new Date()): Promise<'sent' | 'already-sent'> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, name: true, digestLastSentOn: true, subscription: { select: { tier: true, status: true, currentPeriodEnd: true } }, holdings: { where: { quantity: { gt: 0 } }, select: { ticker: true, quantity: true } }, watchlist: { select: { ticker: true } } },
@@ -174,23 +191,33 @@ export class MarketDigestService {
     const wanted = [...new Set([...user.holdings.map((h) => h.ticker), ...user.watchlist.map((w) => w.ticker)])];
     const series = wanted.length ? await loadDailyCloses(this.prisma, wanted) : new Map();
     const portfolio = buildDigestPortfolio(user.holdings, series, report.sessionYmd);
+    const upcoming = await this.upcomingFor(wanted, now);
     const watchlist = buildDigestWatchlist(user.watchlist.map((w) => w.ticker), series, report.sessionYmd, new Set(user.holdings.map((h) => h.ticker)));
     const sub = user.subscription;
     const isPremium = !!sub && sub.tier === 'premium' && sub.status === 'active' && (!sub.currentPeriodEnd || sub.currentPeriodEnd.getTime() > Date.now());
 
     const web = this.webUrl();
+    const unsubscribeToken = digestToken(user.id, this.secret());
     const { subject, html, text } = renderDigest({
       firstName: user.name,
       report,
       portfolio,
       watchlist,
+      upcoming,
       followedCount: user.watchlist.length,
       isPremium,
       siteUrl: web,
-      unsubscribeUrl: `${web}/digest/unsubscribe?u=${encodeURIComponent(user.id)}&t=${digestToken(user.id, this.secret())}`,
+      unsubscribeUrl: `${web}/digest/unsubscribe?u=${encodeURIComponent(user.id)}&t=${unsubscribeToken}`,
       manageUrl: `${web}/dashboard/account`,
     });
-    const result = await this.brevo.sendTransactional({ to: { email: user.email, name: user.name }, subject, htmlContent: html, textContent: text, tags: ['market-digest'] });
+    const result = await this.brevo.sendTransactional({ to: { email: user.email, name: user.name }, subject, htmlContent: html, textContent: text,
+      tags: ['market-digest'],
+      // The mail app's own Unsubscribe button. The provider calls this address itself with a POST, which is why it is the API's.
+      headers: {
+        'List-Unsubscribe': `<${publicApiUrl((key) => this.config.get<string>(key))}/public/digest/unsubscribe?u=${encodeURIComponent(user.id)}&t=${unsubscribeToken}>`,
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
     // Only a message that really left marks the member as done, so a failed one is picked up by the next run.
     if (result.sent === false) {
       if (result.blocked) throw new DigestBlockedError(result.reason);

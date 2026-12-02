@@ -80,6 +80,7 @@ export const SECTIONS: Section[] = [
       { id: 'reports', label: 'Market reports', path: 'market/reports' },
       { id: 'research', label: 'Research', path: 'market/research' },
       { id: 'models', label: 'Model portfolios', path: 'market/models' },
+      { id: 'dividends', label: 'Dividends', path: 'market/dividends' },
       { id: 'brokers', label: 'Brokers', path: 'market/brokers' },
     ],
   },

@@ -80,6 +80,8 @@ export interface BrevoTransactionalEmailInput {
   replyTo?: { email: string; name?: string };
   /** Optional tags Brevo indexes for analytics. */
   tags?: string[];
+  /** Extra message headers, such as List-Unsubscribe, which puts an Unsubscribe link in the mail app itself. */
+  headers?: Record<string, string>;
   /** Send even to an address we have marked undeliverable. For the admin's own alerts, whose failures must stay visible. */
   ignoreSuppression?: boolean;
 }
@@ -230,6 +232,7 @@ export class BrevoService {
     // apps that share the Brevo account.
     body.tags = [...new Set([...(input.tags ?? []), BREVO_APP_TAG])];
     if (input.replyTo) body.replyTo = input.replyTo;
+    if (input.headers && Object.keys(input.headers).length) body.headers = input.headers;
     try {
       await this.request('POST', '/smtp/email', body);
       return { sent: true };

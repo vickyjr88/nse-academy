@@ -8,6 +8,7 @@ import PersonalizedUpgrade from "@/components/PersonalizedUpgrade";
 import UpgradePrompt from "@/components/UpgradePrompt";
 import CommunityCard from "@/components/CommunityCard";
 import WatchlistPrompt from "@/components/WatchlistPrompt";
+import VerifyEmailBanner from "@/components/VerifyEmailBanner";
 import { useSubscription, type Tier } from "@/hooks/useSubscription";
 import { getPersonalization } from "@/lib/investorPersonalization";
 
@@ -210,6 +211,7 @@ export default function DashboardPage() {
             </div>
           )}
 
+          <VerifyEmailBanner />
           <WatchlistPrompt />
           <CommunityCard tier={tier} />
 

@@ -187,3 +187,19 @@ describe('renderDigest, followed stocks', () => {
     expect(renderDigest({ ...base, portfolio: p, watchlist: [], followedCount: 0 }).html).not.toContain('Make this digest yours');
   });
 });
+
+describe('renderDigest, coming up for your stocks', () => {
+  const base = { firstName: 'Wanjiru', report, portfolio: null, isPremium: false, siteUrl: 'https://site.test', unsubscribeUrl: 'https://site.test/u', manageUrl: 'https://site.test/m', followedCount: 1 };
+  it('lists announcements whose register closes soon, with the date and a link to the calendar', () => {
+    const out = renderDigest({ ...base, upcoming: [{ ticker: 'SCOM', headline: 'Final dividend of KSh 1.50 per share', booksCloseOn: '2026-12-18' }] });
+    expect(out.html).toContain('Coming up for your stocks');
+    expect(out.html).toContain('Final dividend of KSh 1.50 per share');
+    expect(out.html).toContain('18 Dec');
+    expect(out.html).toContain('https://site.test/dividends');
+    expect(out.text).toContain('SCOM, Final dividend of KSh 1.50 per share, books close 18 Dec');
+  });
+  it('leaves the section out when nothing is coming up, and escapes the headline', () => {
+    expect(renderDigest({ ...base, upcoming: [] }).html).not.toContain('Coming up for your stocks');
+    expect(renderDigest({ ...base, upcoming: [{ ticker: 'X', headline: '<script>alert(1)</script>', booksCloseOn: '2026-12-18' }] }).html).not.toContain('<script>alert(1)</script>');
+  });
+});

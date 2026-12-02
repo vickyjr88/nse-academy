@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -55,10 +55,16 @@ export class DigestController {
 export class PublicDigestController {
   constructor(private digest: MarketDigestService) {}
 
+  /**
+   * Two callers: the website's confirmation page (JSON body with u and t) and a mail app's one-click Unsubscribe
+   * (RFC 8058: a POST to the address in the List-Unsubscribe header, with u and t in its query string).
+   */
   @Post('unsubscribe')
   @HttpCode(200)
-  async unsubscribe(@Body() body: UnsubscribeDto) {
-    if (!(await this.digest.unsubscribe(body.u, body.t))) throw new BadRequestException('This link is not valid. Turn the digest off in your settings instead.');
+  async unsubscribe(@Body() body: Partial<UnsubscribeDto>, @Query() query: Partial<UnsubscribeDto>) {
+    const u = String(body?.u ?? query?.u ?? '').slice(0, 64);
+    const t = String(body?.t ?? query?.t ?? '').slice(0, 64);
+    if (!u || !t || !(await this.digest.unsubscribe(u, t))) throw new BadRequestException('This link is not valid. Turn the digest off in your settings instead.');
     return { enabled: false };
   }
 }

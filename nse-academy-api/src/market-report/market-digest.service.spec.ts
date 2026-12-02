@@ -19,6 +19,8 @@ type SendResult = { sent: true } | { sent: false; blocked: boolean; reason: stri
 function make(members: string[], results: Record<string, SendResult> = {}) {
   const updated: string[] = [];
   const prisma = {
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    corporateAction: { findMany: jest.fn().mockResolvedValue([]) },
     user: {
       findMany: jest.fn().mockResolvedValue(members.map((id) => ({ id, email: `${id}@x.test`, name: id }))),
       findUnique: jest.fn(async ({ where }: { where: { id?: string; email?: string } }) => ({ id: where.id ?? 'm1', email: `${where.id ?? 'm1'}@x.test`, name: 'Member', digestLastSentOn: null, subscription: null, holdings: [], watchlist: [] })),
@@ -55,12 +57,12 @@ describe('MarketDigestService.runAll', () => {
     expect(summarizeRun(out)).toBe('2 sent, 1 blocked, 1 failed, 0 already had it, of 4');
   });
 
-  it('only picks members who have it on, have not opted out and have not had this session', async () => {
+  it('only picks members who have it on, confirmed their address, have not opted out and have not had this session', async () => {
     const { service, prisma } = make([]);
     await service.runAll(evening);
     expect(prisma.user.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { digestEnabled: true, digestOptedOutAt: null, AND: { OR: [{ digestLastSentOn: null }, { digestLastSentOn: { not: '2026-11-25' } }] } },
+        where: { digestEnabled: true, digestOptedOutAt: null, emailVerifiedAt: { not: null }, AND: { OR: [{ digestLastSentOn: null }, { digestLastSentOn: { not: '2026-11-25' } }] } },
       }),
     );
   });
@@ -119,5 +121,40 @@ describe('opting out', () => {
     expect(prisma.user.updateMany).not.toHaveBeenCalled();
     await expect(service.unsubscribe('m1', digestToken('m1', 'secret'))).resolves.toBe(true);
     expect(prisma.user.updateMany).toHaveBeenCalledWith({ where: { id: 'm1' }, data: { digestEnabled: false, digestOptedOutAt: expect.any(Date) } });
+  });
+});
+
+
+describe('MarketDigestService, one-click unsubscribe', () => {
+  it('puts the mail app\'s own Unsubscribe in the message, pointing at the API, with a token that works', async () => {
+    const { service, brevo } = make(['m1']);
+    await service.runAll(evening);
+    const sent = brevo.sendTransactional.mock.calls[0][0] as unknown as { headers: Record<string, string> };
+    const url = new URL(sent.headers['List-Unsubscribe'].replace(/^<|>$/g, ''));
+    expect(url.origin).toBe('https://api.x.test');
+    expect(url.pathname).toBe('/public/digest/unsubscribe');
+    expect(url.searchParams.get('u')).toBe('m1');
+    expect(url.searchParams.get('t')).toBe(digestToken('m1', 'secret'));
+    expect(sent.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+  });
+});
+
+describe('MarketDigestService, announcements for a member\'s stocks', () => {
+  it('asks for published announcements for followed and held stocks closing in the next two weeks, and shows them', async () => {
+    const { service, prisma, brevo } = make(['m1']);
+    (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'm1', email: 'm1@x.test', name: 'Member', digestLastSentOn: null, subscription: null, holdings: [{ ticker: 'KCB', quantity: 5 }], watchlist: [{ ticker: 'SCOM' }] });
+    (prisma as any).corporateAction.findMany.mockResolvedValue([{ ticker: 'SCOM', headline: 'Final dividend of KSh 1.50 per share', booksCloseOn: new Date('2026-12-04T00:00:00Z') }]);
+    await service.runAll(evening);
+    const q = (prisma as any).corporateAction.findMany.mock.calls[0][0];
+    expect(q.where.status).toBe('published');
+    expect(q.where.ticker).toEqual({ in: expect.arrayContaining(['KCB', 'SCOM']) });
+    expect(q.where.booksCloseOn.gte).toEqual(new Date('2026-11-25T00:00:00Z'));
+    expect(q.where.booksCloseOn.lte).toEqual(new Date('2026-12-09T00:00:00Z'));
+    expect((brevo.sendTransactional.mock.calls[0][0] as unknown as { htmlContent: string }).htmlContent).toContain('Final dividend of KSh 1.50 per share');
+  });
+  it('does not even ask when the member follows and holds nothing', async () => {
+    const { service, prisma } = make(['m1']);
+    await service.runAll(evening);
+    expect((prisma as any).corporateAction.findMany).not.toHaveBeenCalled();
   });
 });

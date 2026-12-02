@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
@@ -17,6 +17,7 @@ import { LoginDto } from './dto/login.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { publicSiteUrl } from '../site-url';
+import { checkVerifyToken, makeVerifyToken, verifyTokenUserId } from './email-verification';
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -88,6 +89,7 @@ export class AuthService {
       listIds: this.brevoListId ? [this.brevoListId] : [],
     });
     void this.sendWelcomeEmail(user.email, user.name);
+    void this.sendVerificationEmail(user.id, user.email, user.name);
 
     return this.signToken(user.id, user.email);
   }
@@ -178,6 +180,11 @@ export class AuthService {
         where: { id: record.userId },
         data: { passwordHash },
       }),
+      // The reset link went to their mailbox, so using it also confirms the address.
+      this.prisma.user.updateMany({
+        where: { id: record.userId, emailVerifiedAt: null },
+        data: { emailVerifiedAt: new Date() },
+      }),
       this.prisma.passwordResetToken.update({
         where: { id: record.id },
         data: { usedAt: new Date() },
@@ -185,6 +192,59 @@ export class AuthService {
     ]);
 
     return { success: true };
+  }
+
+  private verifySecret(): string {
+    return this.config.get<string>('EMAIL_VERIFY_SECRET') || this.config.get<string>('JWT_SECRET') || process.env.JWT_SECRET || 'changeme';
+  }
+
+  /** The confirmation email. Never throws: a failed send must not break signing up. */
+  async sendVerificationEmail(userId: string, email: string, name: string): Promise<void> {
+    try {
+      const url = `${this.webUrl()}/auth/verify-email/${encodeURIComponent(makeVerifyToken(userId, email, this.verifySecret()))}`;
+      const first = (name || '').trim().split(/\s+/)[0] || 'there';
+      const result = await this.brevo.sendTransactional({
+        to: { email, name },
+        subject: 'Confirm your email for NSE Academy',
+        htmlContent: renderEmailHtml({
+          eyebrow: 'One step left',
+          heading: 'Confirm your email',
+          bodyHtml: [`Hi ${first}, press the button to confirm this is your email address. It takes a second, and it is how we know the evening market digest reaches you.`],
+          button: { label: 'Confirm my email', url },
+          footNoteHtml: 'The link works for 7 days. If you did not create an NSE Academy account, ignore this email.',
+          siteUrl: this.webUrl(),
+        }),
+        textContent: renderEmailText({
+          heading: 'Confirm your email',
+          bodyText: [`Hi ${first}, open this link to confirm this is your email address: ${url}`, 'The link works for 7 days. If you did not create an NSE Academy account, ignore this email.'],
+          siteUrl: this.webUrl(),
+        }),
+        tags: ['verify-email'],
+      });
+      if (result.sent === false) this.logger.warn(`Confirmation email to ${email} not sent: ${result.reason}`);
+    } catch (err) {
+      this.logger.error(`Failed to send confirmation email to ${email}: ${(err as Error).message}`);
+    }
+  }
+
+  /** The link's action. Idempotent: confirming twice is fine. */
+  async verifyEmail(token: string): Promise<{ verified: true }> {
+    const userId = verifyTokenUserId(token);
+    const user = userId ? await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, emailVerifiedAt: true } }) : null;
+    if (!user || !checkVerifyToken(token, user.email, this.verifySecret())) {
+      throw new BadRequestException('This link is not valid or has expired. Sign in and ask for a new one.');
+    }
+    if (!user.emailVerifiedAt) await this.prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    return { verified: true };
+  }
+
+  /** Sends a fresh confirmation email to the signed-in member. */
+  async resendVerification(userId: string): Promise<{ verified: boolean }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, email: true, name: true, emailVerifiedAt: true } });
+    if (!user) throw new UnauthorizedException();
+    if (user.emailVerifiedAt) return { verified: true };
+    await this.sendVerificationEmail(user.id, user.email, user.name);
+    return { verified: false };
   }
 
   private async sendWelcomeEmail(email: string, name: string): Promise<void> {

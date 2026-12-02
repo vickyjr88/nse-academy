@@ -46,6 +46,7 @@ import { BrevoWebhookModule } from './brevo-webhook/brevo-webhook.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { HealthWatchModule } from './health-watch/health-watch.module';
 import { WatchlistModule } from './watchlist/watchlist.module';
+import { CorporateActionsModule } from './corporate-actions/corporate-actions.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 
@@ -102,6 +103,7 @@ import { AppService } from './app.service';
     MarketingModule,
     HealthWatchModule,
     WatchlistModule,
+    CorporateActionsModule,
   ],
   controllers: [AppController],
   providers: [

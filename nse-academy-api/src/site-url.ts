@@ -26,3 +26,14 @@ export function publicSiteUrl(get: (key: string) => string | undefined): string 
     return PUBLIC_SITE_URL;
   }
 }
+
+/**
+ * The address the API answers on, for links that must reach it directly (an email's one-click unsubscribe, which a
+ * mail provider calls itself). API_PUBLIC_URL wins; otherwise it is "api." in front of the public site's host.
+ */
+export function publicApiUrl(get: (key: string) => string | undefined): string {
+  const set = (get('API_PUBLIC_URL') || '').trim().replace(/\/$/, '');
+  if (set) return set;
+  const site = new URL(publicSiteUrl(get));
+  return `${site.protocol}//api.${site.hostname.replace(/^www\./, '')}`;
+}

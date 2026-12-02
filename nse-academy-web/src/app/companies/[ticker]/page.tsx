@@ -9,6 +9,8 @@ import CompanyPriceWidget from "@/components/CompanyPriceWidget";
 import PriceHistory from "@/components/PriceHistory";
 import FollowButton from "@/components/FollowButton";
 import { getDailyBars } from "@/lib/price-history";
+import ActionList from "@/components/ActionList";
+import { getActionsFor } from "@/lib/corporate-actions";
 import JsonLd from "@/components/JsonLd";
 import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
@@ -88,12 +90,13 @@ export default async function CompanyDetailPage({ params }: Props) {
   const upper = ticker.toUpperCase();
   if (ticker !== upper) permanentRedirect(companyPath(upper));
 
-  const [profile, quote, { profiles: all }, brief, bars] = await Promise.all([
+  const [profile, quote, { profiles: all }, brief, bars, actions] = await Promise.all([
     getStockProfileByTicker(upper),
     getMarketQuote(upper),
     getStockProfiles({ limit: 100 }),
     getBriefFor(upper),
     getDailyBars(upper),
+    getActionsFor(upper),
   ]);
 
   if (!profile) notFound();
@@ -178,6 +181,16 @@ export default async function CompanyDetailPage({ params }: Props) {
                   </div>
                 ) : null}
 
+                {actions.length > 0 ? (
+                  <section aria-labelledby="dividends" className="mb-10">
+                    <h2 id="dividends" className="mb-4 text-xl font-bold text-gray-900">{profile.company_name} dividends and announcements</h2>
+                    <ActionList actions={actions} showTicker={false} follow={false} today={new Date().toISOString().slice(0, 10)} />
+                    <p className="mt-2 text-xs text-gray-400">
+                      From company announcements; check the announcement itself before you act. <Link href="/dividends" className="text-emerald-700 hover:underline">See the dividend calendar</Link>.
+                    </p>
+                  </section>
+                ) : null}
+
                 <div className="prose prose-slate max-w-none">
                   <h2 className="text-2xl font-bold text-gray-900 mb-6 border-l-4 border-emerald-600 pl-4">About the Company</h2>
                   <p className="text-lg text-gray-600 leading-relaxed">
@@ -236,6 +249,8 @@ export default async function CompanyDetailPage({ params }: Props) {
                   <Link href="/brokers-compare" className="text-emerald-700 hover:underline">Compare NSE brokers</Link>
                   {" · "}
                   <Link href="/market-report" className="text-emerald-700 hover:underline">Read the daily market report</Link>
+                  {" · "}
+                  <Link href="/dividends" className="text-emerald-700 hover:underline">NSE dividend calendar</Link>
                 </p>
               </section>
 

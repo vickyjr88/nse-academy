@@ -10,6 +10,9 @@ datasource db {
 model User {
   id                  String               @id @default(cuid())
   email               String               @unique
+  // Set when the member proves they own the address (the link in the confirmation email, or a password reset). The evening
+  // digest goes only to confirmed addresses. Members from before this existed were confirmed in bulk, except blocked ones.
+  emailVerifiedAt     DateTime?
   passwordHash        String
   name                String
   phone               String?
@@ -338,6 +341,41 @@ model PriceAlert {
 
   @@index([userId])
   @@index([ticker, status])
+}
+
+// A company announcement that matters to shareholders: mostly dividends and the date the share register closes. Entered or
+// confirmed by the admin (the AI can draft one from pasted text); published ones feed the public calendar, the follow
+// alerts and the digest.
+model CorporateAction {
+  id           String                 @id @default(cuid())
+  ticker       String
+  kind         String                 @default("DIVIDEND") // DIVIDEND | BONUS | RIGHTS | SPLIT | OTHER
+  headline     String // one plain sentence, e.g. "Final dividend of KSh 1.50 per share"
+  amountKes    Float? // cash per share, for a dividend
+  announcedOn  DateTime?              @db.Date
+  booksCloseOn DateTime?              @db.Date // the register closes: be a shareholder by then to qualify
+  paymentOn    DateTime?              @db.Date
+  sourceUrl    String?
+  status       String                 @default("published") // published | draft
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  alerts       CorporateActionAlert[]
+
+  @@index([ticker])
+  @@index([booksCloseOn])
+}
+
+// One reminder to one member about one action, so nobody is told twice. Written only after the email really went.
+model CorporateActionAlert {
+  id        String          @id @default(cuid())
+  actionId  String
+  action    CorporateAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  userId    String
+  kind      String // week | day
+  createdAt DateTime        @default(now())
+
+  @@unique([actionId, userId, kind])
+  @@index([userId])
 }
 
 // The stocks a member follows. Free for everyone: it feeds the evening digest and the "Follow" buttons.

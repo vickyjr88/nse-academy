@@ -16,7 +16,17 @@ export const LEGACY_CODES: Record<string, string> = {
   NSETF: "GLD", // NewGold gold ETF
   ILAM: "LAPR", // Laptrust Imara I-REIT, formerly ILAM Fahari
   LBTI: "LAPR", // the same fund, saved twice
+  HFCB: "HFCK", // a second code the data provider carries for HF Group; no source ties it to any other security
 };
+
+/**
+ * Codes with no public company page: not in the directory, the sitemap or search, and their address answers "not found".
+ * NBK: National Bank of Kenya was delisted from the NSE on 25 November 2021 (KCB took it over); the feed still carries a
+ * stale price for it.
+ */
+export const HIDDEN_CODES: ReadonlySet<string> = new Set(["NBK"]);
+
+export const isHiddenCode = (code: string): boolean => HIDDEN_CODES.has(code.trim().toUpperCase());
 
 /** The code the feed uses, whatever the case or old spelling given. */
 export const canonicalCode = (code: string): string => {

@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import { type Company, getCompany, getCompanyDirectory } from "@/lib/companies";
-import { LEGACY_CODES } from "@/lib/company-codes";
+import { isHiddenCode, LEGACY_CODES } from "@/lib/company-codes";
 import { getBriefFor } from "@/lib/research";
 import { getMarketQuote } from "@/lib/market-quote";
 import { SITE_NAME, abs, breadcrumbJsonLd, faqJsonLd, leadSentence, truncate } from "@/lib/seo";
@@ -110,6 +110,8 @@ export default async function CompanyDetailPage({ params }: Props) {
 
   // An old code (a profile saved under a wrong one) sends visitors to the current address.
   if (LEGACY_CODES[upper]) permanentRedirect(companyPath(LEGACY_CODES[upper]));
+
+  if (isHiddenCode(upper)) notFound();
 
   const [profile, quote, all, brief, bars, actions] = await Promise.all([
     getCompany(upper),

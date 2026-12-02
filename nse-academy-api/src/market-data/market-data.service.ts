@@ -10,7 +10,7 @@ import axios from 'axios';
 import { DEFAULT_MAX_PER_HOUR, WINDOW_MS, parseRateLimit, pollDecision } from './poll-guard';
 import { loadDailyCloses, loadSessionState, loadTickerDays } from './price-history';
 import { buildHeatmap } from './heatmap';
-import { LISTED_COMPANIES } from './listed-companies';
+import { LISTED_COMPANIES, NOT_PUBLIC } from './listed-companies';
 import { cleanName } from '../market-report/market-facts';
 import { quoteTimestamp } from './session-clock';
 import { eatDayBounds } from '../reports/report-helpers';
@@ -191,7 +191,7 @@ export class MarketDataService {
   async listQuotes() {
     const rows = (await this.getLatestPrices()) as { ticker: string; name: string; price: number; volume: string; change: string; timestamp: Date }[];
     return rows
-      .filter((r) => r.price > 0)
+      .filter((r) => r.price > 0 && !NOT_PUBLIC.has(r.ticker))
       .map((r) => ({
         ticker: r.ticker,
         name: cleanName(r.name),
@@ -212,7 +212,7 @@ export class MarketDataService {
   async listListed() {
     const rows = (await this.getLatestPrices()) as { ticker: string; name: string }[];
     return rows
-      .filter((r) => r.ticker)
+      .filter((r) => r.ticker && !NOT_PUBLIC.has(r.ticker))
       .map((r) => ({ ticker: r.ticker, name: cleanName(r.name), sector: LISTED_COMPANIES[r.ticker]?.sector ?? null }))
       .sort((a, b) => a.ticker.localeCompare(b.ticker));
   }

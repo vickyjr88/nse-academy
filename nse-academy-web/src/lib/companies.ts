@@ -1,5 +1,5 @@
 import { getStockProfileByTicker, getStockProfiles, type StockProfile } from "@/lib/cms";
-import { canonicalCode, legacyCodesFor } from "@/lib/company-codes";
+import { canonicalCode, isHiddenCode, legacyCodesFor } from "@/lib/company-codes";
 
 /** A company page's content: a written profile from the CMS, or (listingOnly) the little we know from the market feed. */
 export type Company = StockProfile & { listingOnly: boolean };
@@ -47,7 +47,7 @@ const richness = (p: StockProfile) => (p.description?.length ?? 0) + (p.investor
 export function buildDirectory(profiles: StockProfile[], quotes: FeedQuote[]): Company[] {
   const byCode = new Map<string, StockProfile>();
   for (const p of profiles) {
-    if (!p.ticker) continue;
+    if (!p.ticker || isHiddenCode(canonicalCode(p.ticker))) continue;
     const code = canonicalCode(p.ticker);
     const current = byCode.get(code);
     // A profile already saved under the right code wins; between two saved under old codes, the fuller one.
@@ -60,6 +60,8 @@ export function buildDirectory(profiles: StockProfile[], quotes: FeedQuote[]): C
   const have = new Set(out.map((c) => c.ticker));
   for (const q of quotes) {
     const code = q.ticker.toUpperCase();
+    // An old or duplicate code the feed carries belongs to another company's page; a hidden one has no page at all.
+    if (canonicalCode(code) !== code || isHiddenCode(code)) continue;
     if (!have.has(code)) {
       out.push(listingOnlyProfile({ ...q, ticker: code }));
       have.add(code);
@@ -76,6 +78,7 @@ export async function getCompanyDirectory(): Promise<Company[]> {
 /** One company by code (old codes accepted), or null when it is neither profiled nor in the market feed. */
 export async function getCompany(code: string): Promise<Company | null> {
   const canon = canonicalCode(code);
+  if (isHiddenCode(canon)) return null;
   let profile = await getStockProfileByTicker(canon);
   if (!profile) {
     for (const old of legacyCodesFor(canon)) {

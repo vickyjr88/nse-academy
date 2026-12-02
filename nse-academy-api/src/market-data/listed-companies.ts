@@ -12,6 +12,13 @@ export interface ListedCompany {
   shares: number;
 }
 
+/**
+ * Codes the feed still carries that are not listed companies the public site should show: left out of the quote list, the
+ * heatmap and the company directory. A per-ticker quote is still answered, so a member's old holding still has a price.
+ * NBK: delisted from the NSE on 25 November 2021 after KCB took it over; the feed repeats one stale price.
+ */
+export const NOT_PUBLIC = new Set(['NBK']);
+
 export const LISTED_AS_OF = '2026-11-17';
 
 export const LISTED_COMPANIES: Record<string, ListedCompany> = {

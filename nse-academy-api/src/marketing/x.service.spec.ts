@@ -71,3 +71,64 @@ describe('XService.updateCredential', () => {
     await expect(service.updateCredential('c1', { accountName: 'Taken' })).rejects.toThrow('already uses that name');
   });
 });
+
+describe('XService.sendTweet with many images', () => {
+  const creds = { apiKey: 'k', apiSecret: 's', accessToken: 't', accessTokenSecret: 'ts' };
+  const ids = ['m1', 'm2', 'm3', 'm4', 'm5'];
+
+  function make(responses: (string | Error)[]) {
+    const service = new XService({} as any, {} as any);
+    const calls: any[] = [];
+    let next = 0;
+    jest.spyOn(service as any, 'xApi').mockImplementation(async (...args: any[]) => {
+      calls.push(args[3].json);
+      const r = responses[next++];
+      if (r instanceof Error) throw r;
+      return { data: { id: r } };
+    });
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    return { send: (media: string[], quote?: string) => (service as any).sendTweet(creds, 'Report text', media, quote) as Promise<string>, calls };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('posts all five cards in one post when X accepts them', async () => {
+    const { send, calls } = make(['t1']);
+    expect(await send(ids)).toBe('t1');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ text: 'Report text', media: { media_ids: ids } });
+  });
+
+  it('posts the first four and the fifth in a reply when X still says four', async () => {
+    const { send, calls } = make([new Error('X API 400: You cannot attach more than 4 photos to a Post'), 'main', 'reply']);
+    expect(await send(ids)).toBe('main');
+    expect(calls).toHaveLength(3);
+    expect(calls[1]).toMatchObject({ text: 'Report text', media: { media_ids: ids.slice(0, 4) } });
+    expect(calls[1].reply).toBeUndefined();
+    expect(calls[2]).toMatchObject({ text: "The rest of today's report.", media: { media_ids: ['m5'] }, reply: { in_reply_to_tweet_id: 'main' } });
+  });
+
+  it('keeps a quote on the main post only', async () => {
+    const { send, calls } = make([new Error('X API 400: at most 4 media'), 'main', 'reply']);
+    await send(ids, 'q9');
+    expect(calls[1].quote_tweet_id).toBe('q9');
+    expect(calls[2].quote_tweet_id).toBeUndefined();
+  });
+
+  it('does not retry with fewer images for any other refusal', async () => {
+    const { send, calls } = make([new Error('X API 401: X did not recognise the keys')]);
+    await expect(send(ids)).rejects.toThrow(/401/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not retry when four or fewer were sent, whatever the error', async () => {
+    const { send, calls } = make([new Error('X API 400: more than 4 media')]);
+    await expect(send(ids.slice(0, 4))).rejects.toThrow(/more than 4/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('lets a failure of the fallback itself through', async () => {
+    const { send } = make([new Error('X API 400: at most 4 photos'), new Error('X API 403: Duplicate content')]);
+    await expect(send(ids)).rejects.toThrow(/Duplicate/);
+  });
+});

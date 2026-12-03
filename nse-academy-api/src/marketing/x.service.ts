@@ -6,6 +6,7 @@ import FormData from 'form-data';
 import * as crypto from 'crypto';
 import { HistoryFilters, PostRow, historyWhere } from './social-stats';
 import { plainCopy } from './plain-copy';
+import { MORE_CARDS_TEXT, X_CLASSIC_MEDIA, X_MAX_MEDIA, isMediaCountRefusal, splitForFallback } from './x-media';
 
 interface XCredentials {
   apiKey: string;
@@ -119,10 +120,10 @@ export class XService {
       // Decrypt credentials
       const decryptedCreds = this.decryptCredentials(credential);
 
-      // Upload card images if provided (max 4 per post on X)
+      // Upload every card image provided (X allows up to 20 per post; sendTweet falls back to 4 plus a reply if the API still says 4)
       let mediaIds: string[] = [];
       if (cardImageUrls && cardImageUrls.length > 0) {
-        mediaIds = await this.uploadMedia(decryptedCreds, cardImageUrls.slice(0, 4));
+        mediaIds = await this.uploadMedia(decryptedCreds, cardImageUrls.slice(0, X_MAX_MEDIA));
       }
 
       const postId = await this.sendTweet(decryptedCreds, reportContent, mediaIds);
@@ -230,13 +231,33 @@ export class XService {
     return { postId: tweetId, url };
   }
 
-  private async sendTweet(credentials: XCredentials, rawContent: string, mediaIds: string[], quoteTweetId?: string): Promise<string> {
-    const content = plainCopy(rawContent);
+  private async createTweet(credentials: XCredentials, content: string, mediaIds: string[], quoteTweetId?: string, replyToId?: string): Promise<string> {
     const postData: Record<string, unknown> = { text: content };
     if (mediaIds.length > 0) postData.media = { media_ids: mediaIds };
     if (quoteTweetId) postData.quote_tweet_id = quoteTweetId;
+    if (replyToId) postData.reply = { in_reply_to_tweet_id: replyToId };
     const response = await this.xApi<XPostResponse>(credentials, 'POST', '/tweets', { json: postData });
     return response.data.id;
+  }
+
+  /**
+   * Posts with all the images. If X refuses because of how many there are (its API documentation still says four), the post
+   * is made again with the first four and the rest follow in replies, so the report goes out either way. Returns the id of
+   * the main post.
+   */
+  private async sendTweet(credentials: XCredentials, rawContent: string, mediaIds: string[], quoteTweetId?: string): Promise<string> {
+    const content = plainCopy(rawContent);
+    try {
+      return await this.createTweet(credentials, content, mediaIds, quoteTweetId);
+    } catch (error) {
+      if (mediaIds.length <= X_CLASSIC_MEDIA || !isMediaCountRefusal((error as Error).message)) throw error;
+      console.warn(`X refused ${mediaIds.length} images in one post (${(error as Error).message}); posting the first ${X_CLASSIC_MEDIA} and the rest as replies`);
+      const { first, rest } = splitForFallback(mediaIds);
+      const postId = await this.createTweet(credentials, content, first, quoteTweetId);
+      let parent = postId;
+      for (const chunk of rest) parent = await this.createTweet(credentials, MORE_CARDS_TEXT, chunk, undefined, parent);
+      return postId;
+    }
   }
 
   /**
@@ -534,8 +555,8 @@ export class XService {
     const mediaIds: string[] = [];
     let lastError = '';
 
-    for (const url of mediaUrls.slice(0, 4)) {
-      // X allows max 4 media per tweet
+    for (const url of mediaUrls.slice(0, X_MAX_MEDIA)) {
+      // X raised the limit to 20 images per post in November 2026
       try {
         const response = await axios.get(url, { responseType: 'arraybuffer' });
         const mediaData = Buffer.from(response.data);
@@ -560,7 +581,7 @@ export class XService {
 
     // Posting the text alone would silently drop the report's images, so make the failure visible instead.
     if (mediaUrls.length > 0 && mediaIds.length === 0) {
-      throw new Error(`None of the ${Math.min(mediaUrls.length, 4)} images could be uploaded (${lastError})`);
+      throw new Error(`None of the ${Math.min(mediaUrls.length, X_MAX_MEDIA)} images could be uploaded (${lastError})`);
     }
 
     return mediaIds;

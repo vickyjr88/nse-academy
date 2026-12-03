@@ -6,6 +6,7 @@
  */
 import { PlatformTarget, SocialPlatform } from './x-automation.config';
 import { plainCopy } from './plain-copy';
+import { X_MAX_MEDIA } from './x-media';
 
 export interface CardSet {
   /** The vertical 9:16 story cards. */
@@ -16,7 +17,7 @@ export interface CardSet {
 
 /** Which of a report's cards each platform takes, and how many. */
 export function mediaForPlatform(platform: SocialPlatform, cards: CardSet): string[] {
-  if (platform === 'x') return cards.story.slice(0, 4);
+  if (platform === 'x') return cards.story.slice(0, X_MAX_MEDIA);
   if (platform === 'facebook' || platform === 'threads') return cards.story.slice(0, 1);
   if (platform === 'instagram') return cards.feed.slice(0, 10);
   if (platform === 'tiktok') return cards.story.slice(0, 35);

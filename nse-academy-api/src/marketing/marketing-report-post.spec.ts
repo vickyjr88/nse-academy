@@ -32,7 +32,7 @@ describe('MarketingController.postReportToPlatforms', () => {
       ],
     });
     const calls = publishTarget.mock.calls;
-    expect(calls[0][2]).toEqual(['s1', 's2', 's3', 's4']);
+    expect(calls[0][2]).toEqual(['s1', 's2', 's3', 's4', 's5']); // X gets every card: its limit is 20 images, not 4
     expect(calls[1][2]).toEqual(['s1']);
     expect(calls[2][2]).toEqual(['f1', 'f2']);
     expect(calls[1][0]).toMatchObject({ platform: 'facebook', suffix: 'Read more', hashtags: '#NSE' });
@@ -90,7 +90,7 @@ describe('MarketingController.postReportToPlatforms', () => {
 
 describe('mediaForPlatform', () => {
   it('limits each platform to what it takes', () => {
-    expect(mediaForPlatform('x', cards)).toHaveLength(4);
+    expect(mediaForPlatform('x', cards)).toEqual(cards.story); // all of the report's cards, not just four
     expect(mediaForPlatform('threads', cards)).toEqual(['s1']);
     expect(mediaForPlatform('instagram', cards)).toEqual(['f1', 'f2']);
     expect(mediaForPlatform('tiktok', cards)).toHaveLength(5);

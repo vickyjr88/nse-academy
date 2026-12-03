@@ -5,6 +5,7 @@ import { TierGuard } from '../auth/tier.guard';
 import { RequireTier } from '../auth/tier.decorator';
 import { AlertsService } from './alerts.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
+import { UpdateAlertDto } from './dto/update-alert.dto';
 
 @ApiTags('alerts')
 @ApiBearerAuth()
@@ -24,6 +25,12 @@ export class AlertsController {
   @ApiOperation({ summary: 'List the current user price alerts' })
   listAlerts(@Req() req: { user: { id: string } }) {
     return this.alerts.listAlerts(req.user.id);
+  }
+
+  @Patch('alerts/:id')
+  @ApiOperation({ summary: 'Change the target or direction of a price alert. An alert that already fired is armed again.' })
+  updateAlert(@Req() req: { user: { id: string } }, @Param('id') id: string, @Body() body: UpdateAlertDto) {
+    return this.alerts.updateAlert(req.user.id, id, body);
   }
 
   @Delete('alerts/:id')

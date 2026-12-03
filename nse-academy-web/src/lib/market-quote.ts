@@ -15,6 +15,10 @@ export interface MarketQuote {
 
 export type Currency = "KES" | "USD";
 
+/** Counters quoted in US dollars; every other code on the NSE is in Kenya shillings. Mirrors USD_CODES in the API's quote-status.ts. */
+const USD_CODES = new Set(["ALP", "TRFC"]);
+export const currencyOfTicker = (ticker: string): Currency => (USD_CODES.has(ticker.trim().toUpperCase()) ? "USD" : "KES");
+
 /** How a price is written in running text: "KSh 12.50" or "US$ 1.31". */
 export function currencyPrefix(currency?: Currency | null): string {
   return currency === "USD" ? "US$" : "KSh";

@@ -9,6 +9,8 @@ export interface PriceAlert {
   status: "pending" | "triggered" | "cancelled";
   createdAt: string;
   triggeredAt: string | null;
+  /** Only on the answer to a create or edit: the price is already past the target, so it fires at the next price update. */
+  alreadyMet?: boolean;
 }
 
 export interface Notification {
@@ -57,6 +59,15 @@ export function createAlert(input: CreateAlertInput): Promise<PriceAlert> {
   }).then((r) => handle<PriceAlert>(r));
 }
 
+/** Changes the target or direction. An alert that already fired is armed again. */
+export function updateAlert(id: string, input: Partial<CreateAlertInput>): Promise<PriceAlert> {
+  return fetch(apiUrl(`/alerts/${id}`), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(input),
+  }).then((r) => handle<PriceAlert>(r));
+}
+
 export function deleteAlert(id: string): Promise<{ success: boolean }> {
   return fetch(apiUrl(`/alerts/${id}`), {
     method: "DELETE",
@@ -88,4 +99,12 @@ export function getUnreadCount(): Promise<{ count: number }> {
   return fetch(apiUrl("/notifications/unread-count"), { headers: authHeaders() }).then((r) =>
     handle<{ count: number }>(r),
   );
+}
+
+/** How far the price has to move to reach the target, in words: "needs +5.3%", or "reached" when it is already there. */
+export function distanceToTarget(direction: "ABOVE" | "BELOW", target: number, price: number | null): string | null {
+  if (!price) return null;
+  if (direction === "ABOVE" ? price >= target : price <= target) return "reached";
+  const pct = (target / price - 1) * 100;
+  return `needs ${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`;
 }

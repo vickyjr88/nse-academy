@@ -549,10 +549,15 @@ export default function JournalPage() {
 
       {/* Price alerts */}
       <div className="mt-10">
-        <h2 className="text-lg font-bold text-gray-900 mb-4">My Alerts</h2>
+        <div className="mb-4 flex items-baseline justify-between gap-3">
+          <h2 className="text-lg font-bold text-gray-900">My Alerts</h2>
+          <Link href="/dashboard/alerts" className="text-sm font-semibold text-emerald-700 hover:underline">
+            Add or edit alerts →
+          </Link>
+        </div>
         {alerts.length === 0 ? (
           <p className="text-sm text-gray-400">
-            No alerts set. Set one from the Stock Advisor to get notified when a price target is hit.
+            No alerts set. Add one to get notified when a price target is hit.
           </p>
         ) : (
           <div className="bg-white border border-gray-200 rounded-2xl shadow-sm divide-y divide-gray-50">

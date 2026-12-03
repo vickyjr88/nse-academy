@@ -70,12 +70,12 @@ class _AlertFormState extends ConsumerState<_AlertForm> {
         Autocomplete<String>(
           initialValue: TextEditingValue(text: _ticker.text),
           optionsBuilder: (v) => v.text.isEmpty ? const Iterable<String>.empty() : tickers.where((t) => t.startsWith(v.text.toUpperCase())).take(6),
-          onSelected: (v) => _ticker.text = v,
+          onSelected: (v) => setState(() => _ticker.text = v),
           fieldViewBuilder: (context, ctrl, focus, _) => TextField(
             controller: ctrl,
             focusNode: focus,
             textCapitalization: TextCapitalization.characters,
-            onChanged: (v) => _ticker.text = v,
+            onChanged: (v) => setState(() => _ticker.text = v),
             decoration: const InputDecoration(labelText: 'Ticker', hintText: 'e.g. SCOM'),
           ),
         ),
@@ -86,7 +86,7 @@ class _AlertFormState extends ConsumerState<_AlertForm> {
           onSelectionChanged: (s) => setState(() => _above = s.first),
         ),
         const SizedBox(height: 12),
-        TextField(controller: _target, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Price (KES)')),
+        TextField(controller: _target, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Price (${currencyFor(_ticker.text)})')),
         const SizedBox(height: 18),
         FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Set alert')),
       ]),
@@ -146,7 +146,7 @@ class _AlertList extends ConsumerWidget {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(a.ticker, style: AppText.body(c.textPrimary).copyWith(fontWeight: FontWeight.w700)),
-                        Text('${a.above ? 'Rises to' : 'Falls to'} KES ${formatPrice(a.target)}', style: AppText.bodySmall(c.textSecondary)),
+                        Text('${a.above ? 'Rises to' : 'Falls to'} ${formatMoney(a.target, currency: currencyFor(a.ticker))}', style: AppText.bodySmall(c.textSecondary)),
                         if (a.status == 'triggered') Text('Triggered${a.triggeredAt == null ? '' : ' ${formatShortDate(a.triggeredAt!)}'}', style: AppText.caption(c.primary).copyWith(fontWeight: FontWeight.w700)),
                       ]),
                     ),

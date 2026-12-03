@@ -29,15 +29,17 @@ List<Stock> filterStocks(List<Stock> all, {String? sector, String query = '', St
     if (q.isNotEmpty && !(s.ticker.toLowerCase().contains(q) || s.name.toLowerCase().contains(q))) return false;
     return true;
   }).toList();
+  // A company with no price today has no move to rank, so it goes after the priced ones.
+  int priced(Stock a, Stock b) => a.hasPrice == b.hasPrice ? 0 : (a.hasPrice ? -1 : 1);
   switch (sort) {
     case StockSort.name:
       out.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     case StockSort.gainers:
-      out.sort((a, b) => b.changePct.compareTo(a.changePct));
+      out.sort((a, b) => priced(a, b) != 0 ? priced(a, b) : b.changePct.compareTo(a.changePct));
     case StockSort.losers:
-      out.sort((a, b) => a.changePct.compareTo(b.changePct));
+      out.sort((a, b) => priced(a, b) != 0 ? priced(a, b) : a.changePct.compareTo(b.changePct));
     case StockSort.traded:
-      out.sort((a, b) => b.valueTraded.compareTo(a.valueTraded));
+      out.sort((a, b) => priced(a, b) != 0 ? priced(a, b) : b.valueTraded.compareTo(a.valueTraded));
   }
   return out;
 }
@@ -159,10 +161,12 @@ class _MarketSummary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.c;
-    final up = stocks.where((s) => s.isUp).length;
-    final down = stocks.where((s) => s.isDown).length;
-    final flat = stocks.length - up - down;
-    final value = stocks.fold<double>(0, (a, s) => a + s.valueTraded);
+    final traded = stocks.where((s) => s.hasPrice).toList();
+    final up = traded.where((s) => s.isUp).length;
+    final down = traded.where((s) => s.isDown).length;
+    final flat = traded.length - up - down;
+    // Dollar counters are left out of a total in shillings.
+    final value = traded.where((s) => s.currency == 'KES').fold<double>(0, (a, s) => a + s.valueTraded);
     final report = ref.watch(reportProvider).value?.value;
     return SurfaceCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

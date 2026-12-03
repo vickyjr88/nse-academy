@@ -88,14 +88,14 @@ class _TradeFormScreenState extends ConsumerState<TradeFormScreen> {
               Autocomplete<String>(
                 initialValue: TextEditingValue(text: _ticker.text),
                 optionsBuilder: (v) => v.text.isEmpty ? const Iterable<String>.empty() : tickers.where((t) => t.startsWith(v.text.toUpperCase())).take(6),
-                onSelected: (v) => _ticker.text = v,
-                fieldViewBuilder: (context, ctrl, focus, _) => TextField(controller: ctrl, focusNode: focus, textCapitalization: TextCapitalization.characters, onChanged: (v) => _ticker.text = v, decoration: const InputDecoration(labelText: 'Ticker', hintText: 'e.g. SCOM')),
+                onSelected: (v) => setState(() => _ticker.text = v),
+                fieldViewBuilder: (context, ctrl, focus, _) => TextField(controller: ctrl, focusNode: focus, textCapitalization: TextCapitalization.characters, onChanged: (v) => setState(() => _ticker.text = v), decoration: const InputDecoration(labelText: 'Ticker', hintText: 'e.g. SCOM')),
               ),
               const SizedBox(height: 12),
               Row(children: [
                 Expanded(child: TextField(controller: _qty, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Shares'))),
                 const SizedBox(width: 12),
-                Expanded(child: TextField(controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Price per share'))),
+                Expanded(child: TextField(controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: currencyFor(_ticker.text) == 'USD' ? 'Price per share (US\$)' : 'Price per share'))),
               ]),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(

@@ -1,3 +1,4 @@
+import '../../core/format.dart' show currencyFor;
 import 'article.dart';
 
 enum RiskLevel { low, medium, high }
@@ -67,14 +68,52 @@ class Stock {
   bool get isUp => changePct > 0;
   bool get isDown => changePct < 0;
 
+  /// False for a listed code the feed carries but has no price for (new, suspended or not trading): it has a page, no quote.
+  bool get hasPrice => price > 0;
+  String get currency => currencyFor(ticker);
+
   /// The price a day earlier, worked back from today's percentage change.
   double get previousClose => changePct <= -100 ? price : price / (1 + changePct / 100);
   double get changeAbs => price - previousClose;
   double get valueTraded => price * volume;
 }
 
-/// Prices are the source of truth for what is listed; profiles add the sector, description and dividend yield.
-List<Stock> mergeStocks(List<Quote> quotes, List<StockProfile> profiles) {
+/// A code the feed carries, with its name and sector, priced or not (`/public/market-data/listed`).
+class ListedCode {
+  const ListedCode({required this.ticker, required this.name, this.sector});
+  final String ticker;
+  final String name;
+  final String? sector;
+}
+
+List<ListedCode> parseListed(dynamic json) => (json as List)
+    .whereType<Map>()
+    .map((m) => ListedCode(ticker: (m['ticker'] as String? ?? '').toUpperCase(), name: m['name'] as String? ?? '', sector: m['sector'] as String?))
+    .where((l) => l.ticker.isNotEmpty)
+    .toList();
+
+/// One counter's quote with what a price card must say honestly: its currency, and whether the price is live at all.
+/// `staleSince` is the last day the price moved when that was over a week ago: a last recorded price, not a live one.
+class QuoteStatus {
+  const QuoteStatus({required this.ticker, required this.currency, this.priceDate, this.staleSince});
+  final String ticker;
+  final String currency;
+  final DateTime? priceDate;
+  final DateTime? staleSince;
+
+  bool get isStale => staleSince != null;
+
+  factory QuoteStatus.fromJson(Map<String, dynamic> m) => QuoteStatus(
+        ticker: (m['ticker'] as String? ?? '').toUpperCase(),
+        currency: (m['currency'] as String?) == 'USD' ? 'USD' : 'KES',
+        priceDate: DateTime.tryParse(m['priceDate'] as String? ?? ''),
+        staleSince: DateTime.tryParse(m['staleSince'] as String? ?? ''),
+      );
+}
+
+/// Prices are the source of truth for what is priced; the listed codes add the ones with no price today, and profiles add
+/// the sector, description and dividend yield.
+List<Stock> mergeStocks(List<Quote> quotes, List<StockProfile> profiles, [List<ListedCode> listed = const []]) {
   final by = {for (final p in profiles) p.ticker: p};
   final out = quotes.map((q) {
     final p = by[q.ticker];
@@ -91,6 +130,22 @@ List<Stock> mergeStocks(List<Quote> quotes, List<StockProfile> profiles) {
       updatedAt: q.updatedAt,
     );
   }).toList();
+  final priced = {for (final q in quotes) q.ticker};
+  for (final l in listed) {
+    if (priced.contains(l.ticker)) continue;
+    final p = by[l.ticker];
+    out.add(Stock(
+      ticker: l.ticker,
+      name: (p != null && p.companyName.isNotEmpty) ? p.companyName : l.name,
+      price: 0,
+      changePct: 0,
+      volume: 0,
+      sector: (p != null && p.sector.isNotEmpty) ? p.sector : l.sector,
+      description: (p != null && p.description.isNotEmpty) ? p.description : null,
+      dividendYield: p?.dividendYield,
+      risk: p?.risk,
+    ));
+  }
   out.sort((a, b) => a.ticker.compareTo(b.ticker));
   return out;
 }

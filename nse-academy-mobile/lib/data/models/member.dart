@@ -216,14 +216,36 @@ class Trade {
       );
 }
 
+/// Totals over every trade a filter matches, not just the page that came back.
+class TradeSummary {
+  const TradeSummary({this.count = 0, this.buys = 0, this.sells = 0, this.bought = 0, this.sold = 0, this.fees = 0, this.estimated = 0});
+  final int count;
+  final int buys;
+  final int sells;
+  final double bought;
+  final double sold;
+  final double fees;
+  /// How many of those trades use an estimated price.
+  final int estimated;
+
+  factory TradeSummary.fromJson(dynamic json) {
+    final j = _map(json);
+    return TradeSummary(count: _i(j['count']), buys: _i(j['buys']), sells: _i(j['sells']), bought: _d(j['boughtKes']), sold: _d(j['soldKes']), fees: _d(j['feesKes']), estimated: _i(j['estimatedCount']));
+  }
+}
+
 class TradePage {
-  const TradePage(this.trades, this.total);
+  const TradePage(this.trades, this.total, {this.summary = const TradeSummary(), this.tickers = const [], this.totalPages = 1});
   final List<Trade> trades;
   final int total;
+  final TradeSummary summary;
+  /// Every stock the member has traded, for the filter.
+  final List<String> tickers;
+  final int totalPages;
   factory TradePage.fromJson(dynamic json) {
     final j = _map(json);
     final list = _list(j['data']).map(Trade.fromJson).toList();
-    return TradePage(list, _i(j['total'], list.length));
+    return TradePage(list, _i(j['total'], list.length), summary: TradeSummary.fromJson(j['summary']), tickers: [for (final t in (j['tickers'] is List ? j['tickers'] as List : const [])) _s(t).toUpperCase()], totalPages: _i(j['totalPages'], 1));
   }
 }
 
@@ -628,9 +650,11 @@ class ReferralStats {
 }
 
 class Account {
-  const Account({required this.name, required this.email, this.phone, this.profile, this.tier = 'free', this.renews});
+  const Account({required this.name, required this.email, this.phone, this.profile, this.tier = 'free', this.renews, this.emailVerified});
   final String name;
   final String email;
+  /// Whether the member has confirmed their address, which the evening digest waits for. Null when the server did not say.
+  final bool? emailVerified;
   final String? phone;
   final InvestorProfile? profile;
   final String tier;
@@ -646,6 +670,7 @@ class Account {
       profile: j['investorProfile'] is Map ? InvestorProfile.fromJson(_map(j['investorProfile'])) : null,
       tier: _s(j['effectiveTier'] ?? sub?['tier'], 'free'),
       renews: sub == null ? null : _tn(sub['currentPeriodEnd']),
+      emailVerified: j.containsKey('emailVerifiedAt') ? j['emailVerifiedAt'] != null : null,
     );
   }
 }

@@ -113,9 +113,10 @@ class StockCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(stock.ticker, style: AppText.h3(c.textPrimary).copyWith(fontSize: 15)),
           const SizedBox(height: 6),
-          Text(formatPrice(stock.price), style: AppText.metric(c.textPrimary)),
+          // One line whatever the amount or the text size: the tile has a fixed height.
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(stock.hasPrice ? (stock.currency == 'USD' ? 'US\$${formatPrice(stock.price)}' : formatPrice(stock.price)) : 'No price', maxLines: 1, style: AppText.metric(c.textPrimary))),
           const SizedBox(height: 4),
-          ChangeText(stock.changePct),
+          if (stock.hasPrice) ChangeText(stock.changePct),
         ]),
       ),
     );
@@ -151,9 +152,8 @@ class StockRow extends StatelessWidget {
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text('KES ${formatPrice(stock.price)}', style: AppText.metric(c.textPrimary).copyWith(fontSize: 14)),
-            const SizedBox(height: 2),
-            ChangeText(stock.changePct, abs: stock.changeAbs),
+            Text(stock.hasPrice ? formatMoney(stock.price, currency: stock.currency) : 'No price yet', style: AppText.metric(stock.hasPrice ? c.textPrimary : c.textMuted).copyWith(fontSize: 14)),
+            if (stock.hasPrice) ...[const SizedBox(height: 2), ChangeText(stock.changePct, abs: stock.changeAbs)],
           ]),
         ]),
       ),

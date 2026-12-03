@@ -72,6 +72,12 @@ NSE Academy is built by Infinity Digital Works in Nairobi.
 First release of NSE Academy: courses, articles, NSE prices and charts, a glossary and daily quiz, plus your investor profile, a portfolio journal, price alerts, research and calculators, financial advisers you can ask, and Intermediary and Premium plans through Google Play.
 ```
 
+### Release notes, version 1.2.0 (500)
+
+```
+What's new: follow stocks on a Watchlist for your evening digest. A dividend calendar shows who pays, how much and when the register closes, and company pages list their dividends. Dollar counters show in US$, and a price that has not moved for weeks is marked as the last recorded price. Companies with no price yet have a page. Confirm your email from Home. Trades have totals and filters, estimated prices are labelled, and a CDS statement upload records your trades.
+```
+
 ## Graphics
 
 | Play field | File | Size |

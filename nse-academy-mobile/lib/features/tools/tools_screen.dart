@@ -17,6 +17,7 @@ class _Tool {
 }
 
 const _myMoney = [
+  _Tool('Watchlist', 'Follow stocks to put their price and move in your evening digest.', Icons.star_rounded, '/tools/watchlist', Tier.free),
   _Tool('Investor profile', 'A 10-question quiz that finds your investor type.', Icons.psychology_alt_rounded, '/tools/profiler', Tier.free),
   _Tool('Picks for you', 'NSE stocks that fit your investor type.', Icons.auto_awesome_rounded, '/tools/picks', Tier.free),
   _Tool('Portfolio journal', 'Holdings, trades, dividends and realised gains.', Icons.account_balance_wallet_rounded, '/tools/portfolio', Tier.intermediary),
@@ -32,6 +33,7 @@ const _research = [
   _Tool('Glossary', 'Plain-English definitions of market terms.', Icons.menu_book_rounded, '/glossary', Tier.free),
   _Tool('Research', 'Focus lists and company briefs from the NSE Academy desk.', Icons.science_rounded, '/tools/research', Tier.free),
   _Tool('Model portfolios', 'Example portfolios, how they have done, and how yours compares.', Icons.layers_rounded, '/tools/models', Tier.free),
+  _Tool('Dividend calendar', 'Who is paying, how much, and when the register closes.', Icons.event_available_rounded, '/tools/dividends', Tier.free),
   _Tool('Stockbrokers', 'Compare brokerage fees and CDS requirements.', Icons.account_balance_rounded, '/tools/brokers', Tier.free),
   _Tool('Calculators', 'Fees, dividend yield, compound growth, DCA and income goals.', Icons.calculate_rounded, '/tools/calculators', Tier.free),
 ];
@@ -94,7 +96,7 @@ class _ToolTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     // Free tools still need an account when they save something about the member.
-    final needsAccount = tool.route == '/tools/profiler' || tool.route == '/tools/picks';
+    final needsAccount = tool.route == '/tools/profiler' || tool.route == '/tools/picks' || tool.route == '/tools/watchlist';
     final locked = !tier.atLeast(tool.tier) || (needsAccount && !signedIn);
     final tag = tool.tier == Tier.free ? (needsAccount ? (signedIn ? 'Free' : 'Sign in') : null) : tool.tier.label;
     return Padding(

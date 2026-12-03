@@ -14,7 +14,7 @@ class MarketBreadth {
 
 /// The latest published daily market report (the same one the website shows), reduced to what the app displays.
 class MarketReport {
-  const MarketReport({required this.sessionYmd, required this.label, required this.headline, required this.summary, required this.url, required this.lessons, this.breadth, this.valueTradedKes});
+  const MarketReport({required this.sessionYmd, required this.label, required this.headline, required this.summary, required this.url, required this.lessons, this.breadth, this.valueTradedKes, this.correction});
   final String sessionYmd;
   final String label;
   final String headline;
@@ -23,6 +23,8 @@ class MarketReport {
   final List<MarketLesson> lessons;
   final MarketBreadth? breadth;
   final double? valueTradedKes;
+  /// Set when the report was put right after it was published; shown above the report.
+  final String? correction;
 
   factory MarketReport.fromJson(dynamic json) {
     final m = (json as Map).cast<String, dynamic>();
@@ -40,6 +42,7 @@ class MarketReport {
       }).toList(),
       breadth: b == null ? null : MarketBreadth(advancers: (b['advancers'] as num?)?.toInt() ?? 0, decliners: (b['decliners'] as num?)?.toInt() ?? 0, unchanged: (b['unchanged'] as num?)?.toInt() ?? 0, traded: (b['traded'] as num?)?.toInt() ?? 0),
       valueTradedKes: (facts?['valueTradedKes'] as num?)?.toDouble(),
+      correction: (m['correction'] as String?)?.trim().isEmpty ?? true ? null : (m['correction'] as String).trim(),
     );
   }
 }

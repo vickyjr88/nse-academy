@@ -27,6 +27,7 @@ import 'features/tools/alerts_screen.dart';
 import 'features/tools/allocation_screen.dart';
 import 'features/tools/brokers_screen.dart';
 import 'features/tools/calculators_screen.dart';
+import 'features/tools/dividends_screen.dart';
 import 'features/tools/models_screens.dart';
 import 'features/tools/picks_screen.dart';
 import 'features/tools/portfolio_screen.dart';
@@ -34,12 +35,16 @@ import 'features/tools/profiler_screen.dart';
 import 'features/tools/research_screens.dart';
 import 'features/tools/tools_screen.dart';
 import 'features/tools/trade_form.dart';
+import 'features/tools/watchlist_screen.dart';
 import 'state/providers.dart';
 
 /// Lets the router re-run its redirect when onboarding finishes.
 class _OnboardingGate extends ChangeNotifier {
   void poke() => notifyListeners();
 }
+
+/// A price from a link, or null when it is missing or zero (a company with no price yet).
+double? _positive(double? v) => v != null && v > 0 ? v : null;
 
 final routerProvider = Provider<GoRouter>((ref) {
   final gate = _OnboardingGate();
@@ -92,9 +97,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/tools/portfolio', builder: (_, _) => const PortfolioScreen()),
       GoRoute(
         path: '/tools/trade',
-        builder: (_, s) => TradeFormScreen(edit: s.extra is Trade ? s.extra as Trade : null, ticker: s.uri.queryParameters['ticker'], price: double.tryParse(s.uri.queryParameters['price'] ?? '')),
+        builder: (_, s) => TradeFormScreen(edit: s.extra is Trade ? s.extra as Trade : null, ticker: s.uri.queryParameters['ticker'], price: _positive(double.tryParse(s.uri.queryParameters['price'] ?? ''))),
       ),
       GoRoute(path: '/tools/allocation', builder: (_, _) => const AllocationScreen()),
+      GoRoute(path: '/tools/watchlist', builder: (_, _) => const WatchlistScreen()),
+      GoRoute(path: '/tools/dividends', builder: (_, _) => const DividendsScreen()),
       GoRoute(path: '/tools/alerts', builder: (_, _) => const AlertsScreen()),
       GoRoute(path: '/tools/research', builder: (_, _) => const ResearchScreen()),
       GoRoute(path: '/tools/research/:slug', builder: (_, s) => ResearchNoteScreen(slug: s.pathParameters['slug']!)),

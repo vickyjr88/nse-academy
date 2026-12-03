@@ -18,6 +18,8 @@ void refreshJournal(WidgetRef ref) {
   for (final p in [portfolioProvider, tradesProvider, realizedProvider, dividendsProvider, yieldOnCostProvider, allocationProvider, watchProvider]) {
     ref.invalidate(p);
   }
+  // Every filter and page of the Trades tab, not just the default list.
+  ref.invalidate(tradesQueryProvider);
 }
 
 
@@ -282,26 +284,57 @@ class _WatchCard extends ConsumerWidget {
 
 // ---- trades
 
-class _Trades extends ConsumerWidget {
+class _Trades extends ConsumerStatefulWidget {
   const _Trades();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Trades> createState() => _TradesState();
+}
+
+class _TradesState extends ConsumerState<_Trades> {
+  String? _ticker;
+  String? _side; // BUY | SELL | null for both
+  int _limit = 50;
+
+  @override
+  Widget build(BuildContext context) {
     final c = context.c;
+    final query = (ticker: _ticker, side: _side, limit: _limit);
+    final filtered = _ticker != null || _side != null;
     return MemberAsync<TradePage>(
-      value: ref.watch(tradesProvider),
-      onRetry: () => ref.invalidate(tradesProvider),
+      value: ref.watch(tradesQueryProvider(query)),
+      onRetry: () => ref.invalidate(tradesQueryProvider(query)),
       builder: (page) {
-        if (page.trades.isEmpty) return SingleChildScrollView(child: EmptyState(icon: Icons.receipt_long_outlined, title: 'No trades yet', body: 'Record each buy and sell. Fees are worked out from your broker if you leave them blank.', action: FilledButton.icon(onPressed: () => context.push('/tools/trade'), icon: const Icon(Icons.add_rounded), label: const Text('Add a trade'))));
+        if (page.trades.isEmpty && !filtered) return SingleChildScrollView(child: EmptyState(icon: Icons.receipt_long_outlined, title: 'No trades yet', body: 'Record each buy and sell, or import a CDS statement and the buys and sells on it are recorded for you. Fees are worked out from your broker if you leave them blank.', action: FilledButton.icon(onPressed: () => context.push('/tools/trade'), icon: const Icon(Icons.add_rounded), label: const Text('Add a trade'))));
+        final s = page.summary;
         return RefreshIndicator(
           onRefresh: () async => refreshJournal(ref),
           child: ListView(padding: const EdgeInsets.fromLTRB(Gap.screen, 8, Gap.screen, 32), children: [
-            Text('${page.total} ${page.total == 1 ? 'trade' : 'trades'}', style: AppText.caption(c.textSecondary)),
+            MetricRow([MetricTile(filtered ? 'Trades matching' : 'Trades', '${s.count}'), MetricTile('Fees paid', formatKes(s.fees))]),
             const SizedBox(height: 8),
-            if (page.trades.any((t) => t.priceEstimated)) ...[
+            MetricRow([MetricTile('Bought', formatKes(s.bought)), MetricTile('Sold', formatKes(s.sold))]),
+            const SizedBox(height: 12),
+            // A Wrap, so the stock picker drops to its own line on a narrow screen or at a large text size.
+            Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 4, children: [
+              Wrap(spacing: 8, children: [
+                for (final o in const [(null, 'All'), ('BUY', 'Buys'), ('SELL', 'Sells')])
+                  ChoiceChip(label: Text(o.$2), selected: _side == o.$1, showCheckmark: false, onSelected: (_) => setState(() { _side = o.$1; _limit = 50; })),
+              ]),
+              if (page.tickers.isNotEmpty || _ticker != null)
+                DropdownButton<String?>(
+                  value: _ticker,
+                  underline: const SizedBox.shrink(),
+                  style: AppText.bodySmall(c.primary).copyWith(fontWeight: FontWeight.w600),
+                  items: [const DropdownMenuItem(value: null, child: Text('All stocks')), for (final t in {...page.tickers, ?_ticker}) DropdownMenuItem(value: t, child: Text(t))],
+                  onChanged: (v) => setState(() { _ticker = v; _limit = 50; }),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            if (s.estimated > 0) ...[
               _EstimateNote(text: 'Trades found on your statement use the market price on the day, because statements show quantities but no prices. Tap one to enter the price from your contract note.'),
               const SizedBox(height: 10),
             ],
+            if (page.trades.isEmpty) Padding(padding: const EdgeInsets.all(32), child: Center(child: Text('No trades match.', style: AppText.body(c.textSecondary)))),
             for (final t in page.trades)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -316,8 +349,8 @@ class _Trades extends ConsumerWidget {
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(t.ticker, style: AppText.body(c.textPrimary).copyWith(fontWeight: FontWeight.w700)),
-                          Row(children: [Flexible(child: Text('${formatInt(t.quantity)} @ ${formatPrice(t.price)}', style: AppText.caption(c.textSecondary))), if (t.priceEstimated) ...[const SizedBox(width: 6), const _EstimateTag()]]),
-                          Text('${formatDate(t.date)}${t.brokerName.isEmpty ? '' : ' · ${t.brokerName}'}${t.imported ? ' · imported' : ''}', style: AppText.caption(c.textMuted)),
+                          Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [Text('${formatInt(t.quantity)} @ ${formatMoney(t.price, currency: currencyFor(t.ticker))}', style: AppText.caption(c.textSecondary)), if (t.priceEstimated) const _EstimateTag()]),
+                          Text('${formatDate(t.date)}${t.brokerName.isEmpty ? '' : ' · ${t.brokerName}'}${t.imported ? ' · from statement' : ''}', style: AppText.caption(c.textMuted)),
                         ]),
                       ),
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text(formatKes(t.total), style: AppText.metric(c.textPrimary).copyWith(fontSize: 14)), Text('fees ${formatPrice(t.fees)}', style: AppText.caption(c.textMuted))]),
@@ -325,6 +358,8 @@ class _Trades extends ConsumerWidget {
                   ),
                 ),
               ),
+            if (page.trades.length < page.total) OutlinedButton(onPressed: () => setState(() => _limit += 50), child: Text('Show more (${page.total - page.trades.length} left)')),
+            const SizedBox(height: 8),
             Text('Tap a trade to edit it. Press and hold to delete.', style: AppText.caption(c.textMuted)),
           ]),
         );

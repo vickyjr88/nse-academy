@@ -12,6 +12,7 @@ import '../../data/quiz_bank.dart';
 import '../../state/providers.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
+import 'home_prompts.dart';
 
 /// The personalised dashboard (design section 4.2).
 class HomeScreen extends ConsumerWidget {
@@ -52,6 +53,8 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 6),
             StreakBadge(progress.streakOn(now)),
             const SizedBox(height: Gap.section),
+            const VerifyEmailBanner(),
+            const WatchlistPrompt(),
             const _DailyTip(),
             if (progress.lastRead != null) ...[const SizedBox(height: Gap.section), _ContinueReading(last: progress.lastRead!)],
             const SizedBox(height: Gap.section),
@@ -79,7 +82,9 @@ class _DailyTip extends ConsumerWidget {
       data: (r) {
         final MarketReport m = r.value;
         final lesson = m.lessons.isNotEmpty ? m.lessons.first : null;
-        return _tipCard(context, title: lesson?.title ?? m.headline, body: lesson?.body ?? m.summary, source: m, label: 'Daily Market Tip · ${m.label}');
+        final tip = _tipCard(context, title: lesson?.title ?? m.headline, body: lesson?.body ?? m.summary, source: m, label: 'Daily Market Tip · ${m.label}');
+        if (m.correction == null) return tip;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_CorrectionNote(m.correction!), const SizedBox(height: 8), tip]);
       },
     );
   }
@@ -104,6 +109,22 @@ class _DailyTip extends ConsumerWidget {
           ),
         ],
       ]),
+    );
+  }
+}
+
+/// A report that was put right after publication says so, above the report itself.
+class _CorrectionNote extends StatelessWidget {
+  const _CorrectionNote(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.c;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: c.warning.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(10), border: Border.all(color: c.warning.withValues(alpha: 0.35))),
+      child: Text.rich(TextSpan(style: AppText.bodySmall(c.textPrimary), children: [const TextSpan(text: 'Correction. ', style: TextStyle(fontWeight: FontWeight.w700)), TextSpan(text: text)])),
     );
   }
 }
@@ -145,7 +166,7 @@ class _MarketSnapshot extends ConsumerWidget {
         loading: () => SizedBox(height: 106, child: ListView(scrollDirection: Axis.horizontal, children: [for (var i = 0; i < 3; i++) const Padding(padding: EdgeInsets.only(right: 12), child: Skeleton(height: 106, width: 132))])),
         error: (e, _) => SurfaceCard(child: Text(e is Exception ? e.toString() : 'Prices are not available right now.', style: AppText.bodySmall(context.c.textSecondary))),
         data: (d) {
-          final busiest = [...d.value]..sort((a, b) => b.valueTraded.compareTo(a.valueTraded));
+          final busiest = [...d.value.where((s) => s.hasPrice)]..sort((a, b) => b.valueTraded.compareTo(a.valueTraded));
           final top = busiest.take(8).toList();
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (d.fromCache) CachedBanner(fetchedAt: d.fetchedAt),

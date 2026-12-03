@@ -115,6 +115,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           FilledButton(onPressed: _busy ? null : _submit, child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)) : Text(_create ? 'Create account' : 'Sign in')),
           if (_create) ...[
             const SizedBox(height: 10),
+            Text('We\'ll email you a short market summary on trading evenings. You can switch it off any time.', style: AppText.caption(c.textSecondary)),
+            const SizedBox(height: 6),
             Text.rich(TextSpan(style: AppText.caption(c.textSecondary), children: [
               const TextSpan(text: 'By creating an account you agree to our '),
               TextSpan(text: 'Terms of Service', style: TextStyle(color: c.primary, fontWeight: FontWeight.w600), recognizer: TapGestureRecognizer()..onTap = () => launchUrl(Uri.parse('${AppConfig.siteBase}/terms'), mode: LaunchMode.externalApplication)),

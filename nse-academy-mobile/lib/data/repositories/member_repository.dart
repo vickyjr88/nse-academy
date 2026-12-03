@@ -2,6 +2,7 @@ import '../../core/api_client.dart';
 import '../../core/config.dart';
 import '../../core/json_cache.dart';
 import '../models/member.dart';
+import '../models/watchlist.dart';
 import 'auth_repository.dart';
 
 Uri _uri(String path, [Map<String, String>? q]) => Uri.parse('${AppConfig.apiBase}/$path').replace(queryParameters: q);
@@ -39,7 +40,16 @@ class MemberRepository {
   Future<void> registerDevice(String token) => _post('devices', {'token': token, 'platform': 'android'});
   Future<void> unregisterDevice(String token) => _delete('devices', {'token': token});
 
+  // watchlist: the stocks the member follows, which also shape their evening digest. Free for every member.
+  Future<List<WatchEntry>> watchlist() async => parseWatchlist(await _get('watchlist'));
+  Future<List<WatchSuggestion>> watchSuggestions() async => parseSuggestions(await _get('watchlist/suggestions'));
+  Future<List<WatchEntry>> follow(String ticker) async => parseWatchlist(await _put('watchlist/${Uri.encodeComponent(ticker)}', const {}));
+  Future<List<WatchEntry>> unfollow(String ticker) async => parseWatchlist(await _delete('watchlist/${Uri.encodeComponent(ticker)}'));
+  Future<List<WatchEntry>> followMany(List<String> tickers) async => parseWatchlist(await _post('watchlist', {'tickers': tickers}));
+
   // account
+  /// Asks for a new confirmation email. Returns true when the address was already confirmed.
+  Future<bool> resendConfirmation() async => ((await _post('auth/resend-verification')) as Map)['verified'] == true;
   Future<Account> account() async => Account.fromJson(await _get('users/me'));
   Future<void> updateAccount({String? name, String? phone}) => _patch('users/me', {'name': ?name, 'phone': ?phone});
   Future<bool> digestEnabled() async => (await _get('digest') as Map)['enabled'] == true;
@@ -57,7 +67,8 @@ class MemberRepository {
 
   // portfolio journal
   Future<Portfolio> portfolio() async => Portfolio.fromJson(await _get('journal/portfolio'));
-  Future<TradePage> trades({int page = 1, int limit = 50}) async => TradePage.fromJson(await _get('journal/trades', {'page': '$page', 'limit': '$limit'}));
+  Future<TradePage> trades({int page = 1, int limit = 50, String? ticker, String? side}) async =>
+      TradePage.fromJson(await _get('journal/trades', {'page': '$page', 'limit': '$limit', 'ticker': ?ticker, 'side': ?side}));
   Future<void> addTrade(Map<String, dynamic> body) => _post('journal/trades', body);
   Future<void> updateTrade(String id, Map<String, dynamic> body) => _put('journal/trades/$id', body);
   Future<void> deleteTrade(String id) => _delete('journal/trades/$id');

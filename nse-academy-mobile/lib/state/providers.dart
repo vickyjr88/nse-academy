@@ -9,6 +9,7 @@ import '../core/json_cache.dart';
 import '../data/local/app_settings.dart';
 import '../data/local/learning_progress.dart';
 import '../data/models/article.dart';
+import '../data/models/corporate_action.dart';
 import '../data/models/course.dart';
 import '../data/models/glossary_term.dart';
 import '../data/models/market_report.dart';
@@ -199,16 +200,23 @@ final lessonProvider = FutureProvider.family<Cached<Lesson>, int>((ref, id) => r
 final quotesProvider = FutureProvider<Cached<List<Quote>>>((ref) => ref.watch(marketRepositoryProvider).quotes());
 final reportProvider = FutureProvider<Cached<MarketReport>>((ref) => ref.watch(marketRepositoryProvider).latestReport());
 final historyProvider = FutureProvider.family<Cached<List<PricePoint>>, String>((ref, ticker) => ref.watch(marketRepositoryProvider).history(ticker));
+final quoteStatusProvider = FutureProvider.family<Cached<QuoteStatus>, String>((ref, ticker) => ref.watch(marketRepositoryProvider).quoteStatus(ticker));
+final dividendCalendarProvider = FutureProvider<Cached<DividendCalendar>>((ref) => ref.watch(marketRepositoryProvider).dividendCalendar());
+final actionsForProvider = FutureProvider.family<Cached<List<CorporateAction>>, String>((ref, ticker) => ref.watch(marketRepositoryProvider).actionsFor(ticker));
 
-/// Every listed company with its price. Company profiles add detail but are not needed for prices, so if they fail
-/// the list still shows.
+/// Every listed company with its price. Company profiles add detail and the listed codes add companies with no price
+/// today, but neither is needed for prices, so if they fail the list still shows.
 final stocksProvider = FutureProvider<Cached<List<Stock>>>((ref) async {
   final quotes = await ref.watch(quotesProvider.future);
   List<StockProfile> profiles = const [];
   try {
     profiles = (await ref.watch(contentRepositoryProvider).profiles()).value;
   } catch (_) {}
-  return Cached(mergeStocks(quotes.value, profiles), quotes.fetchedAt, fromCache: quotes.fromCache);
+  List<ListedCode> listed = const [];
+  try {
+    listed = (await ref.watch(marketRepositoryProvider).listed()).value;
+  } catch (_) {}
+  return Cached(mergeStocks(quotes.value, profiles, listed), quotes.fetchedAt, fromCache: quotes.fromCache);
 });
 
 /// Today's pull-to-refresh: mark everything stale, then rebuild the providers so they refetch.
@@ -222,6 +230,7 @@ Future<void> refreshAll(WidgetRef ref) async {
     ..invalidate(coursesProvider)
     ..invalidate(quotesProvider)
     ..invalidate(reportProvider)
+    ..invalidate(dividendCalendarProvider)
     ..invalidate(stocksProvider);
 }
 
@@ -266,6 +275,14 @@ final companyFitProvider = FutureProvider.autoDispose.family<CompanyFit, String>
 
 final portfolioProvider = _member((r) => r.portfolio());
 final tradesProvider = _member((r) => r.trades());
+/// The trades screen's own query: a stock and/or a side, more pages as the member scrolls.
+typedef TradeQuery = ({String? ticker, String? side, int limit});
+final tradesQueryProvider = FutureProvider.autoDispose.family<TradePage, TradeQuery>((ref, q) {
+  ref.watch(_memberIdProvider);
+  return ref.watch(memberRepositoryProvider).trades(limit: q.limit, ticker: q.ticker, side: q.side);
+});
+final watchlistProvider = _member((r) => r.watchlist());
+final watchSuggestionsProvider = _member((r) => r.watchSuggestions());
 final realizedProvider = _member((r) => r.realizedGains());
 final dividendsProvider = _member((r) => r.dividends());
 final yieldOnCostProvider = _member((r) => r.yieldOnCost());

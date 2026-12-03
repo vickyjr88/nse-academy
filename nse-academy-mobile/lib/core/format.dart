@@ -7,6 +7,15 @@ String formatPrice(double v) => _price.format(v);
 String formatKes(double v) => 'KES ${formatPrice(v)}';
 String formatInt(num v) => _int.format(v);
 
+/// Counters quoted in US dollars; every other code on the NSE is in Kenya shillings. Mirrors `USD_CODES` in the API's
+/// quote-status.ts (the quote endpoint also says which currency it is, and that wins where the app has it).
+const _usdCodes = {'ALP', 'TRFC'};
+
+String currencyFor(String ticker) => _usdCodes.contains(ticker.trim().toUpperCase()) ? 'USD' : 'KES';
+
+/// "KES 12.50", or "US$ 0.95" for a dollar counter.
+String formatMoney(double v, {String currency = 'KES'}) => '${currency == 'USD' ? 'US\$' : 'KES'} ${formatPrice(v)}';
+
 /// 12300000 -> "12.3M", 4500 -> "4.5K".
 String compactNumber(num v) {
   final a = v.abs();
@@ -23,6 +32,9 @@ String signedNum(double v) => '${v > 0 ? '+' : ''}${v.toStringAsFixed(2)}';
 
 String formatDate(DateTime d) => DateFormat('MMM d, yyyy').format(d.toLocal());
 String formatShortDate(DateTime d) => DateFormat('d MMM').format(d.toLocal());
+
+/// A date with no time of day, such as a register closing: "Fri 18 Dec 2026". Not shifted to local time, so it never slips a day.
+String formatDay(DateTime? d) => d == null ? '-' : DateFormat('EEE d MMM yyyy').format(d);
 
 /// "Good morning" / "afternoon" / "evening" in the device's local time.
 String greetingFor(DateTime now) {

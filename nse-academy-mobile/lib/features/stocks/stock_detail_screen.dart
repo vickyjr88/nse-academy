@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/config.dart';
@@ -11,8 +12,10 @@ import '../../data/models/stock.dart';
 import '../../state/providers.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
+import '../../widgets/follow_button.dart';
 import '../../widgets/price_chart.dart';
 import '../glossary/glossary_screen.dart';
+import '../tools/dividends_screen.dart';
 import 'stock_member_sections.dart';
 
 /// One company (design section 4.6): price, chart, key metrics, about, and glossary links.
@@ -38,6 +41,7 @@ class _StockDetailScreenState extends ConsumerState<StockDetailScreen> {
       appBar: AppBar(
         title: Text(ticker, style: AppText.h3(c.textPrimary)),
         actions: [
+          FollowIconButton(ticker: ticker),
           IconButton(
             tooltip: saved ? 'Remove from saved' : 'Save',
             icon: Icon(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, color: saved ? c.primary : null),
@@ -54,19 +58,39 @@ class _StockDetailScreenState extends ConsumerState<StockDetailScreen> {
         data: (d) {
           final s = d.value.where((x) => x.ticker == ticker).firstOrNull;
           if (s == null) return Center(child: Text('$ticker is not listed or has no recent price.', style: AppText.body(c.textSecondary)));
+          final status = ref.watch(quoteStatusProvider(ticker)).value?.value;
+          final currency = status?.currency ?? s.currency;
+          final stale = status?.isStale ?? false;
           return ListView(padding: const EdgeInsets.fromLTRB(Gap.screen, 4, Gap.screen, 32), children: [
             if (d.fromCache) CachedBanner(fetchedAt: d.fetchedAt),
             Text(s.name, style: AppText.h2(c.textPrimary)),
             const SizedBox(height: 4),
             Row(children: [Text('NSE: ${s.ticker}', style: AppText.caption(c.textSecondary)), if (s.sector != null) ...[const SizedBox(width: 8), _Pill(s.sector!)]]),
             const SizedBox(height: 16),
-            Text('KES ${formatPrice(s.price)}', style: AppText.price(c.textPrimary).copyWith(fontSize: 30, height: 1.2)),
-            const SizedBox(height: 4),
-            ChangeText(s.changePct, abs: s.changeAbs, style: AppText.bodySmall(c.textSecondary)),
+            if (!s.hasPrice) ...[
+              Text('No price recorded yet', style: AppText.h3(c.textPrimary)),
+              const SizedBox(height: 4),
+              Text('This company is listed, but the exchange feed has no price for it right now. Its page and any dividends will show here as soon as it does.', style: AppText.bodySmall(c.textSecondary)),
+            ] else ...[
+              if (stale) Text('LAST RECORDED PRICE', style: AppText.caption(c.warning).copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.6)),
+              Text(formatMoney(s.price, currency: currency), style: AppText.price(c.textPrimary).copyWith(fontSize: 30, height: 1.2)),
+              const SizedBox(height: 4),
+              if (stale) ...[
+                if (status?.priceDate != null) Text('Price from ${formatDay(status!.priceDate)}', style: AppText.bodySmall(c.textSecondary)),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: c.warning.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(10), border: Border.all(color: c.warning.withValues(alpha: 0.35))),
+                  child: Text('No new price since ${formatDay(status!.staleSince)}. This counter is suspended, delisted or trades very rarely, so this is the last price on record, not a live quote.', style: AppText.caption(c.textPrimary)),
+                ),
+              ] else
+                ChangeText(s.changePct, abs: s.changeAbs, style: AppText.bodySmall(c.textSecondary)),
+            ],
             const SizedBox(height: 20),
             _ChartSection(ticker: ticker, range: _range, onRange: (r) => setState(() => _range = r), stock: s),
             const SizedBox(height: Gap.section),
-            _Metrics(stock: s, ticker: ticker),
+            _Metrics(stock: s, ticker: ticker, live: s.hasPrice && !stale),
+            _Announcements(ticker: ticker),
             if (s.description != null) ...[
               const SizedBox(height: Gap.section),
               Text('About', style: AppText.h3(c.textPrimary)),
@@ -144,9 +168,11 @@ class _ChartSection extends ConsumerWidget {
 }
 
 class _Metrics extends ConsumerWidget {
-  const _Metrics({required this.stock, required this.ticker});
+  const _Metrics({required this.stock, required this.ticker, this.live = true});
   final Stock stock;
   final String ticker;
+  /// False for a company with no price or a last recorded price: a previous close, day move and volume would be wrong.
+  final bool live;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -171,9 +197,11 @@ class _Metrics extends ConsumerWidget {
     }
 
     final tiles = <Widget>[
-      MetricTile('Previous close', formatPrice(stock.previousClose)),
-      MetricTile('Day change', signedPct(stock.changePct), color: ChangeText.colorFor(context, stock.changePct)),
-      MetricTile('Volume', compactNumber(stock.volume), onTap: () => term('volume')),
+      if (live) ...[
+        MetricTile('Previous close', formatPrice(stock.previousClose)),
+        MetricTile('Day change', signedPct(stock.changePct), color: ChangeText.colorFor(context, stock.changePct)),
+        MetricTile('Volume', compactNumber(stock.volume), onTap: () => term('volume')),
+      ],
       if (stock.dividendYield != null) MetricTile('Dividend yield', '${stock.dividendYield!.toStringAsFixed(1)}%', onTap: () => term('dividend yield')),
       if (hi != null && lo != null) ...[MetricTile('$rangeLabel high', formatPrice(hi)), MetricTile('$rangeLabel low', formatPrice(lo))],
       if (stock.risk != null) MetricTile('Risk level', stock.risk!.name[0].toUpperCase() + stock.risk!.name.substring(1)),
@@ -182,6 +210,27 @@ class _Metrics extends ConsumerWidget {
       Text('Key Metrics', style: AppText.h3(c.textPrimary)),
       const SizedBox(height: 10),
       GridView.count(crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), childAspectRatio: 2.4, children: tiles),
+    ]);
+  }
+}
+
+/// The company's dividends and other announcements, newest first. Nothing at all when there are none.
+class _Announcements extends ConsumerWidget {
+  const _Announcements({required this.ticker});
+  final String ticker;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.c;
+    final list = ref.watch(actionsForProvider(ticker)).value?.value ?? const [];
+    if (list.isEmpty) return const SizedBox.shrink();
+    final today = ref.watch(dividendCalendarProvider).value?.value.today;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: Gap.section),
+      Text('Dividends and announcements', style: AppText.h3(c.textPrimary)),
+      const SizedBox(height: 10),
+      for (final a in list.take(4)) ActionCard(action: a, today: today, showTicker: false),
+      TextButton(style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 30), alignment: Alignment.centerLeft), onPressed: () => context.push('/tools/dividends'), child: const ArrowLink('See the dividend calendar')),
     ]);
   }
 }

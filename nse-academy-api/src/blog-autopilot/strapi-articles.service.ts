@@ -18,6 +18,14 @@ export interface ArticleInput {
  * updating articles. Until that is set it falls back to the CMS_API_TOKEN the API already holds; if that token may not write,
  * the CMS refuses and the refusal is reported in plain words.
  */
+/** The CMS said the token may not do this (401 or 403): a settings problem, not something retrying can fix. */
+export class CmsRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CmsRefusedError';
+  }
+}
+
 @Injectable()
 export class StrapiArticlesService {
   private readonly logger = new Logger(StrapiArticlesService.name);
@@ -68,7 +76,8 @@ export class StrapiArticlesService {
     });
     const json = (await res.json().catch(() => ({}))) as { data?: { documentId?: string }; error?: { message?: string } };
     if (!res.ok || !json.data?.documentId) {
-      throw new Error(`The CMS refused the article (HTTP ${res.status}): ${json.error?.message ?? 'no reason given'}`);
+      const message = `The CMS refused the article (HTTP ${res.status}): ${json.error?.message ?? 'no reason given'}`;
+      throw res.status === 401 || res.status === 403 ? new CmsRefusedError(message) : new Error(message);
     }
     this.logger.log(`Created "${input.title}" as ${input.mode === 'publish' ? 'published' : 'a draft'}`);
     return { documentId: json.data.documentId };

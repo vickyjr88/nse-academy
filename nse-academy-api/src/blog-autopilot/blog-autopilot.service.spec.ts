@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import type { MarketFacts } from '../market-report/market-facts';
 import { BlogAutopilotService, MAX_ATTEMPTS } from './blog-autopilot.service';
+import { CmsRefusedError } from './strapi-articles.service';
 import { DEFAULT_CONFIG, EDUCATION_TOPICS } from './categories';
 
 // Thursday 3 December 2026, 22:30 Nairobi: after the daily report is out.
@@ -51,7 +52,7 @@ function make(o: Opts = {}) {
       }),
       update: jest.fn(async ({ where, data }: any) => {
         const row = find(where);
-        for (const [k, v] of Object.entries(data)) row[k] = v && typeof v === 'object' && 'increment' in (v as object) ? row[k] + (v as any).increment : v;
+        for (const [k, v] of Object.entries(data)) row[k] = v && typeof v === 'object' && 'increment' in (v as object) ? row[k] + (v as any).increment : v && typeof v === 'object' && 'decrement' in (v as object) ? row[k] - (v as any).decrement : v;
         row.updatedAt = new Date();
         return row;
       }),
@@ -69,6 +70,7 @@ function make(o: Opts = {}) {
   const openRouter: any = { hasCredentials: () => o.ai !== 'unconfigured', chatCompletionDetailed: jest.fn(async () => ({ content: answers.length > 1 ? answers.shift() : answers[0], model: 'm1', usage: {} })) };
   const strapi: any = {
     configured: () => o.token ?? true,
+    tokenName: () => ((o.token ?? true) ? 'CMS_API_TOKEN' : null),
     create: jest.fn(async () => { if (o.createFails) throw new Error('The CMS refused the article (HTTP 403): Forbidden'); return { documentId: 'doc1' }; }),
     companyDescription: jest.fn(async () => null),
   };
@@ -201,6 +203,30 @@ describe('failure and retry', () => {
     expect(notifier.notifyOnce).toHaveBeenCalledTimes(1);
     expect(notifier.notifyOnce.mock.calls[0][0]).toBe('blog-autopilot-failed:Daily Update:2026-12-03');
     expect(notifier.notifyOnce.mock.calls[0][2]).toMatchObject({ subject: 'Blog autopilot could not post: Headline 2026-12-03', tags: ['blog-autopilot'] });
+  });
+
+  it('treats a refused CMS token as a setting to fix: pauses, spends nothing meanwhile and does not use up the post\'s attempts', async () => {
+    const { svc, strapi, posts, tavily, openRouter, notifier } = withReport({ results: [source()] });
+    strapi.create.mockRejectedValue(new CmsRefusedError('The CMS refused the article (HTTP 403): Forbidden'));
+    const first = await svc.run('Daily Update', { now: NOW });
+    expect(first.status).toBe('failed');
+    expect(posts.get('Daily Update|2026-12-03').attempts).toBe(0);
+    expect((await svc.status()).cmsRefused).toBe(true);
+    expect(notifier.notifyOnce).toHaveBeenCalledTimes(1);
+
+    tavily.search.mockClear();
+    openRouter.chatCompletionDetailed.mockClear();
+    const second = await svc.run('Daily Update', { now: NOW });
+    expect(second).toMatchObject({ status: 'not-configured', note: expect.stringMatching(/refused the token/) });
+    expect(tavily.search).not.toHaveBeenCalled();
+    expect(openRouter.chatCompletionDetailed).not.toHaveBeenCalled();
+  });
+
+  it('still lets a preview run while the CMS token is refused', async () => {
+    const { svc, strapi } = withReport();
+    strapi.create.mockRejectedValue(new CmsRefusedError('HTTP 403'));
+    await svc.run('Daily Update', { now: NOW });
+    expect((await svc.run('Daily Update', { now: NOW, dryRun: true })).status).toBe('preview');
   });
 
   it('does not email about a failed preview', async () => {

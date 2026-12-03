@@ -24,7 +24,7 @@ import {
   IPO_MAX_AGE_DAYS, ReportLite, dailyUpdateDraft, deepDiveDraft, deepDiveFacts, educationDraft, ipoWatchDraft, marketAnalysisDraft, nseNewsDraft, pickDeepDiveTicker,
   weekSummaries, weeklyMoves, weeklyRoundupDraft,
 } from './recipes';
-import { StrapiArticlesService } from './strapi-articles.service';
+import { CmsRefusedError, StrapiArticlesService } from './strapi-articles.service';
 
 const CONFIG_ID = 'default';
 /** A failed or skipped post is tried again at most this many times, so a persistent problem cannot burn AI credit all night. */
@@ -32,6 +32,8 @@ export const MAX_ATTEMPTS = 5;
 const RETRY_AFTER_MS = 25 * 60_000;
 const WORKING_STALE_MS = 20 * 60_000;
 const WRITE_ATTEMPTS = 3;
+/** After the CMS refuses the token, posting waits this long before trying the CMS again, spending nothing meanwhile. */
+const CMS_REFUSED_PAUSE_MS = 30 * 60_000;
 const MAX_SOURCES = 8;
 
 export type RunStatus = 'published' | 'draft' | 'skipped' | 'failed' | 'nothing-due' | 'already-done' | 'capped' | 'off' | 'disabled' | 'not-configured' | 'preview';
@@ -61,6 +63,9 @@ const weekday = (ymd: string) => new Date(`${ymd}T00:00:00Z`).getUTCDay(); // 0 
 export class BlogAutopilotService implements OnModuleInit {
   private readonly logger = new Logger(BlogAutopilotService.name);
   private warnedUnconfigured = false;
+  /** Set when the CMS refused the token: posting pauses until then. */
+  private cmsRefusedUntil = 0;
+  private cmsRefusedAt: Date | null = null;
 
   constructor(
     private prisma: PrismaService,
@@ -109,6 +114,8 @@ export class BlogAutopilotService implements OnModuleInit {
     return {
       cmsTokenSet: this.strapi.configured(),
       cmsTokenName: this.strapi.tokenName(),
+      /** The CMS has refused the token lately: it can read but may not create articles. */
+      cmsRefused: this.cmsRefusedAt !== null && Date.now() - this.cmsRefusedAt.getTime() < 6 * 3_600_000,
       searchConfigured: this.tavily.hasCredentials(),
       aiConfigured: this.openRouter.hasCredentials(),
       postedToday: await this.prisma.blogAutopost.count({ where: { status: { in: ['published', 'draft'] }, createdAt: { gte: todayStart } } }),
@@ -168,6 +175,10 @@ export class BlogAutopilotService implements OnModuleInit {
       return { status: 'not-configured', category, note: 'CMS_WRITE_TOKEN is not set' };
     }
 
+    if (!opts.dryRun && Date.now() < this.cmsRefusedUntil) {
+      return { status: 'not-configured', category, note: 'The CMS refused the token: give it permission to create and update Articles' };
+    }
+
     if (!opts.dryRun) {
       const todayStart = new Date(`${nairobiYmd(now)}T00:00:00+03:00`);
       const done = await this.prisma.blogAutopost.count({ where: { status: { in: ['published', 'draft'] }, createdAt: { gte: todayStart } } });
@@ -201,6 +212,12 @@ export class BlogAutopilotService implements OnModuleInit {
       this.logger.error(`Blog autopilot ${category} "${draft.key}" failed: ${message}`);
       if (!opts.dryRun) {
         await this.finish(claim.id, { status: 'failed', title: draft.title, note: message.slice(0, 500) });
+        if (err instanceof CmsRefusedError) {
+          // A refused token is a setting to fix, not a post that failed: pause, and do not count it against the post.
+          this.cmsRefusedUntil = Date.now() + CMS_REFUSED_PAUSE_MS;
+          this.cmsRefusedAt = new Date();
+          await this.prisma.blogAutopost.update({ where: { id: claim.id }, data: { attempts: { decrement: 1 } } });
+        }
         // One email a day per category, so a stuck post is noticed without a flood of retries.
         await this.notifier.notifyOnce(`blog-autopilot-failed:${category}:${nairobiYmd(now)}`, 24 * 3_600_000, {
           subject: `Blog autopilot could not post: ${draft.title}`,

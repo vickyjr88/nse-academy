@@ -9,7 +9,7 @@ import { usePalette } from '../ui/theme';
 type Mode = 'off' | 'draft' | 'publish';
 interface Config { enabled: boolean; dailyCap: number; emailCopy: boolean; categories: Record<string, { mode: Mode }> }
 interface Post { id: string; category: string; key: string; title: string; slug: string; status: string; attempts: number; note: string | null; emailedAt: string | null; createdAt: string; sources: { title: string; url: string }[] }
-interface Overview { config: Config; status: { cmsTokenSet: boolean; cmsTokenName: string | null; searchConfigured: boolean; aiConfigured: boolean; postedToday: number }; categories: string[]; posts: Post[] }
+interface Overview { config: Config; status: { cmsTokenSet: boolean; cmsTokenName: string | null; cmsRefused: boolean; searchConfigured: boolean; aiConfigured: boolean; postedToday: number }; categories: string[]; posts: Post[] }
 interface RunResult { status: string; title?: string; url?: string; note?: string; preview?: { title: string; excerpt: string; body: string; sources: { title: string; url: string }[]; problems: string[] } }
 
 const WHEN: Record<string, string> = {
@@ -67,12 +67,12 @@ export function BlogAutopilotAdmin() {
         <>
           <Grid $min={220}>
             {[
-              ['Can write to the blog', data.status.cmsTokenSet, 'Set CMS_WRITE_TOKEN on the server: a Strapi API token that can create and update articles.', data.status.cmsTokenName === 'CMS_API_TOKEN' ? 'Using the shared CMS token. For tighter security, create CMS_WRITE_TOKEN limited to creating and updating articles.' : undefined],
+              ['Can write to the blog', data.status.cmsTokenSet && !data.status.cmsRefused, data.status.cmsRefused ? 'The CMS refused the token. In Strapi, Settings, API Tokens: give it permission to create and update Articles, or create a new token and set CMS_WRITE_TOKEN.' : 'Set CMS_WRITE_TOKEN on the server: a Strapi API token that can create and update articles.', data.status.cmsTokenName === 'CMS_API_TOKEN' ? 'Using the shared CMS token. For tighter security, create CMS_WRITE_TOKEN limited to creating and updating articles.' : undefined],
               ['Web search', data.status.searchConfigured, 'Set TAVILY_API_KEY. Without it posts have no outside context, and IPO Watch, Stock Deep Dive and Investor Education cannot be written.'],
               ['Writer (AI)', data.status.aiConfigured, 'Set OPENROUTER_API_KEY.'],
             ].map(([label, ok, fix, note]) => (
               <Card key={label as string} $pad={16}>
-                <Row $justify="space-between"><span style={{ fontSize: 13, color: p.muted }}>{label as string}</span><Badge tone={ok ? 'success' : 'danger'}>{ok ? 'Ready' : 'Not set'}</Badge></Row>
+                <Row $justify="space-between"><span style={{ fontSize: 13, color: p.muted }}>{label as string}</span><Badge tone={ok ? 'success' : 'danger'}>{ok ? 'Ready' : label === 'Can write to the blog' && data.status.cmsRefused ? 'Refused' : 'Not set'}</Badge></Row>
                 {!ok && <div style={{ fontSize: 12, color: p.muted, marginTop: 6 }}>{fix as string}</div>}
                 {ok && note ? <div style={{ fontSize: 12, color: p.warning, marginTop: 6 }}>{note as string}</div> : null}
               </Card>

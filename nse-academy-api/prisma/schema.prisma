@@ -1036,3 +1036,33 @@ model XStreamCursor {
   id      String  @id @default("default")
   sinceId String?
 }
+
+// What the blog autopilot may do: kill switch, daily cap, and per category off / draft / publish. One row, one JSON document.
+model BlogAutopilotConfig {
+  id        String   @id
+  config    Json
+  updatedAt DateTime @updatedAt
+}
+
+// One post the autopilot has written (or tried to). The unique (category, key) is the once-only claim: key says what the
+// post is about, e.g. the trading day of a daily update or the announcement a news post covers.
+model BlogAutopost {
+  id               String    @id @default(cuid())
+  category         String
+  key              String
+  title            String    @default("")
+  slug             String    @default("")
+  // working | published | draft | skipped | failed
+  status           String    @default("working")
+  attempts         Int       @default(1)
+  strapiDocumentId String?
+  sources          Json      @default("[]")
+  aiModel          String?
+  note             String?
+  emailedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([category, key])
+  @@index([createdAt])
+}

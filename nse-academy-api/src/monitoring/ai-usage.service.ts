@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface AiCallRecord {
-  feature: 'advisor' | 'market-report' | 'x-post';
+  feature: 'advisor' | 'market-report' | 'x-post' | 'blog-autopilot';
   model?: string | null;
   ok: boolean;
   verified?: boolean | null;

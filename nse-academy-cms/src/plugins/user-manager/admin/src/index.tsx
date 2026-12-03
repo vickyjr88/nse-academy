@@ -56,6 +56,7 @@ const ROUTES: Route[] = [
   { path: 'marketing/automation', page: () => import('./pages/EngagementDashboard'), name: 'EngagementDashboard' },
   { path: 'marketing/tags', page: () => import('./pages/TagsAdmin'), name: 'TagsAdmin' },
   { path: 'marketing/social', page: () => import('./pages/SocialMediaMarketing'), name: 'SocialMediaMarketing' },
+  { path: 'marketing/blog', page: () => import('./pages/BlogAutopilotAdmin'), name: 'BlogAutopilotAdmin' },
 
   { path: 'market', page: () => import('./pages/StockPricesList'), name: 'StockPricesList' },
   { path: 'market/:ticker', page: () => import('./pages/StockPriceDetail'), name: 'StockPriceDetail' },

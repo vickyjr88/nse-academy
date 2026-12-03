@@ -21,6 +21,7 @@ import { EmailSuppressionModule } from './email-suppression/email-suppression.mo
 import { AllocationModule } from './allocation/allocation.module';
 import { ModelPortfoliosModule } from './model-portfolios/model-portfolios.module';
 import { ResearchModule } from './research/research.module';
+import { BlogAutopilotModule } from './blog-autopilot/blog-autopilot.module';
 import { PaystackModule } from './paystack/paystack.module';
 import { OpenRouterModule } from './openrouter/openrouter.module';
 import { TavilyModule } from './tavily/tavily.module';
@@ -78,6 +79,7 @@ import { AppService } from './app.service';
     AllocationModule,
     ModelPortfoliosModule,
     ResearchModule,
+    BlogAutopilotModule,
     PaystackModule,
     OpenRouterModule,
     TavilyModule,

@@ -5,6 +5,8 @@ export interface TavilyResult {
   title: string;
   url: string;
   content: string;
+  /** ISO date the page was published, when the search engine knows it (news searches usually do). */
+  publishedDate?: string;
 }
 
 export interface TavilySearchResponse {
@@ -40,6 +42,8 @@ export class TavilyService {
     topic?: 'general' | 'news' | 'finance';
     timeRange?: 'day' | 'week' | 'month' | 'year';
     maxResults?: number;
+    /** Only these sites, e.g. the exchange and the regulators. */
+    includeDomains?: string[];
   }): Promise<TavilyResult[]> {
     if (!this.apiKey) return [];
     try {
@@ -55,13 +59,14 @@ export class TavilyService {
           time_range: input.timeRange,
           max_results: input.maxResults ?? 5,
           search_depth: 'basic',
+          ...(input.includeDomains?.length ? { include_domains: input.includeDomains } : {}),
         }),
       });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      const json: TavilySearchResponse = await response.json();
-      return json.results ?? [];
+      const json = (await response.json()) as { results?: (TavilyResult & { published_date?: string })[] };
+      return (json.results ?? []).map(({ published_date, ...r }) => ({ ...r, ...(r.publishedDate || published_date ? { publishedDate: r.publishedDate ?? published_date } : {}) }));
     } catch (err) {
       this.logger.error(`Tavily search failed for "${input.query}": ${(err as Error).message}`);
       return [];

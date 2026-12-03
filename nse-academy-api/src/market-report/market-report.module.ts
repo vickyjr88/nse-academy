@@ -11,6 +11,6 @@ import { AdminDigestController, DigestController, PublicDigestController } from 
   imports: [PrismaModule],
   controllers: [PublicMarketReportsController, AdminMarketReportsController, DigestController, PublicDigestController, AdminDigestController],
   providers: [MarketFactsService, NarrativeService, MarketReportService, MarketDigestService],
-  exports: [MarketFactsService],
+  exports: [MarketFactsService, MarketReportService],
 })
 export class MarketReportModule {}

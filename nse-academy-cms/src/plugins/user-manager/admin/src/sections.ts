@@ -69,6 +69,7 @@ export const SECTIONS: Section[] = [
       { id: 'automation', label: 'Lifecycle emails', path: 'marketing/automation' },
       { id: 'tags', label: 'Tags', path: 'marketing/tags' },
       { id: 'social', label: 'Social media', path: 'marketing/social' },
+      { id: 'blog', label: 'Blog autopilot', path: 'marketing/blog' },
     ],
   },
   {

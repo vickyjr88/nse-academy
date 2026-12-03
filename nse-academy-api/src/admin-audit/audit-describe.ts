@@ -52,6 +52,8 @@ const RULES: Rule[] = [
   { method: 'PUT', pattern: /^\/admin\/research\/([^/]+)$/, build: (m) => d(`Edited research note ${m[1]}`, 'research', m[1]) },
   { method: 'DELETE', pattern: /^\/admin\/research\/([^/]+)$/, build: (m) => d(`Deleted research note ${m[1]}`, 'research', m[1]) },
   { method: 'POST', pattern: /^\/admin\/research\/([^/]+)\/(publish|unpublish)$/, build: (m) => d(`${m[2] === 'publish' ? 'Published' : 'Unpublished'} research note ${m[1]}`, 'research', m[1]) },
+  { method: 'PUT', pattern: /^\/admin\/blog-autopilot\/config$/, build: (_m, b) => d(`Changed the blog autopilot settings${b?.enabled === false ? ' (switched off)' : ''}`, 'blog-autopilot') },
+  { method: 'POST', pattern: /^\/admin\/blog-autopilot\/run$/, build: (_m, b) => d(`${b?.dryRun === false ? 'Posted now' : 'Previewed'} a blog post for ${str(b?.category)}`, 'blog-autopilot') },
   { method: 'POST', pattern: /^\/admin\/tags$/, build: (_m, b) => d(`Created tag "${str(b?.name)}"`, 'tag') },
   { method: 'PUT', pattern: /^\/admin\/tags\/([^/]+)$/, build: (m, b) => d(`Renamed tag ${m[1]} to "${str(b?.name)}"`, 'tag', m[1]) },
   { method: 'DELETE', pattern: /^\/admin\/tags\/([^/]+)$/, build: (m) => d(`Deleted tag ${m[1]}`, 'tag', m[1]) },

@@ -57,6 +57,11 @@ export class SocialPostService {
     private tiktok: TikTokService,
   ) {}
 
+  /** The report post already on this account for that day, or null. Used so a retry cannot post the same report twice. */
+  publishedReportPost(credentialId: string, reportDate: string): Promise<{ url: string | null } | null> {
+    return this.prisma.socialMediaPost.findFirst({ where: { credentialId, reportType: 'daily', reportId: reportDate, status: 'published' }, select: { url: true } });
+  }
+
   platforms(): PlatformInfo[] {
     return (Object.keys(LABELS) as SocialPlatform[]).map((id) => ({
       id,

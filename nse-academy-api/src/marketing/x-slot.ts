@@ -68,6 +68,9 @@ export function dueSlot(config: AutomationConfig, clock: NairobiClock, state: Sl
     .sort((a, b) => fireStart(a)! - fireStart(b)!);
 
   if (due.length === 0) return { action: 'idle', reason: 'none-due' };
+  // The evening wrap is the day's report, with its cards. It is not one of the hourly posts, so it is never held back by their
+  // daily cap or gap: on a day when every hourly slot posts, the cap would otherwise be used up before the report is out.
+  if (due[0].template === 'evening-wrap') return { action: 'fire', slot: due[0] };
   if (state.postsToday >= config.maxPostsPerDay) return { action: 'idle', reason: 'daily-cap' };
   if (state.lastPostMinute != null && clock.minuteOfDay - state.lastPostMinute < config.minGapMinutes) {
     return { action: 'idle', reason: 'gap' };

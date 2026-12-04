@@ -132,3 +132,19 @@ describe('XService.sendTweet with many images', () => {
     await expect(send(ids)).rejects.toThrow(/Duplicate/);
   });
 });
+
+describe('XService.describeXError', () => {
+  const service = new XService({} as any, {} as any);
+  const describe_ = (status: number, body: unknown) => (service as any).describeXError({ response: { status, data: body } }) as string;
+
+  it('says what to do when X reports that API credits are used up', () => {
+    const m = describe_(402, { title: 'CreditsDepleted', detail: 'credits depleted' });
+    expect(m).toContain('X API 402: credits depleted');
+    expect(m).toMatch(/credits are used up/);
+    expect(m).toMatch(/Add credits in the X developer console/);
+  });
+
+  it('keeps other errors as X wrote them', () => {
+    expect(describe_(403, { detail: 'Duplicate content' })).toBe('X API 403: Duplicate content');
+  });
+});

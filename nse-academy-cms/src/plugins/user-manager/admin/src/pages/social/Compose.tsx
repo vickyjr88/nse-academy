@@ -8,7 +8,7 @@ import type { Account, Notify, PlatformInfo } from './types';
 interface Result {
   platform: string;
   credentialId: string;
-  status: 'posted' | 'skipped' | 'failed';
+  status: 'posted' | 'skipped' | 'failed' | 'pending';
   url?: string;
   reason?: string;
 }
@@ -65,7 +65,7 @@ function Results({ rows, accounts, platforms }: { rows: Result[]; accounts: Acco
         return (
           <Row key={r.credentialId} $justify="space-between" $gap={12} style={{ padding: '8px 0', borderTop: `1px solid ${p.soft}` }}>
             <Row $gap={10} style={{ minWidth: 0 }}>
-              <Badge tone={r.status === 'posted' ? 'good' : r.status === 'failed' ? 'bad' : 'neutral'}>{r.status === 'posted' ? 'Posted' : r.status === 'failed' ? 'Failed' : 'Skipped'}</Badge>
+              <Badge tone={r.status === 'posted' ? 'good' : r.status === 'failed' ? 'bad' : r.status === 'pending' ? 'warn' : 'neutral'}>{r.status === 'posted' ? 'Posted' : r.status === 'failed' ? 'Failed' : r.status === 'pending' ? 'Still posting' : 'Skipped'}</Badge>
               <span style={{ color: p.text, fontWeight: 600 }}>{name}</span>
             </Row>
             <span style={{ fontSize: 13, color: r.status === 'failed' ? p.danger : p.muted, textAlign: 'right' }}>
@@ -87,6 +87,7 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
   const [reportDate, setReportDate] = useState(todayNairobi());
   const [reportPick, setReportPick] = useState<string[]>([]);
   const [reportResults, setReportResults] = useState<Result[]>([]);
+  const [again, setAgain] = useState(false);
 
   // Custom post
   const [postPick, setPostPick] = useState<string[]>([]);
@@ -117,11 +118,13 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
     setReportResults([]);
     try {
       const targets = active.filter((a) => reportPick.includes(a.id)).map((a) => ({ platform: a.platform, credentialId: a.id }));
-      const r = await adminFetch<{ results: Result[] }>('/marketing/report/post', { method: 'POST', body: JSON.stringify({ reportDate, targets }) });
+      const r = await adminFetch<{ results: Result[] }>('/marketing/report/post', { method: 'POST', body: JSON.stringify({ reportDate, targets, force: again || undefined }) });
       setReportResults(r.results);
       const ok = r.results.filter((x) => x.status === 'posted').length;
       const bad = r.results.filter((x) => x.status === 'failed').length;
-      notify(`Report for ${reportDate}: ${ok} posted${bad ? `, ${bad} failed` : ''}${r.results.length - ok - bad ? `, ${r.results.length - ok - bad} skipped` : ''}.`, bad > 0 && ok === 0);
+      const waiting = r.results.filter((x) => x.status === 'pending').length;
+      const rest = r.results.length - ok - bad - waiting;
+      notify(`Report for ${reportDate}: ${ok} posted${bad ? `, ${bad} failed` : ''}${waiting ? `, ${waiting} still posting (it will show in Post history)` : ''}${rest ? `, ${rest} skipped` : ''}.`, bad > 0 && ok === 0);
       reload();
     } catch (e: any) {
       notify(e.message, true);
@@ -162,13 +165,17 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
       <Card>
         <CardHead
           title="Post a market report"
-          hint="Posts that day's verified sentence with its cards, adapted for each platform (X takes four cards, Facebook and Threads one, Instagram a carousel). Pick a past date to publish an older report again."
+          hint="Posts that day's verified sentence with its cards, adapted for each platform (X takes all five cards, Facebook and Threads one, Instagram a carousel). Pick a past date to publish an older report again."
         />
         <Stack $gap={14}>
           <div style={{ maxWidth: 220 }}>
             <LTextInput label="Report date" name="reportDate" type="date" value={reportDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReportDate(e.target.value)} />
           </div>
           <AccountPicker accounts={active} platforms={platforms} selected={reportPick} onChange={setReportPick} />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: p.text }}>
+            <input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} />
+            Post again even if this report is already on the account (otherwise those accounts are skipped, so a retry cannot post it twice)
+          </label>
           <Row $gap={10}>
             <ConfirmButton
               size="M"

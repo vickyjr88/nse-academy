@@ -546,6 +546,9 @@ export class XService {
       (typeof body === 'string' ? body.slice(0, 200) : '') ||
       error?.message;
     const message = status ? `X API ${status}: ${detail}` : String(detail);
+    if (status === 402) {
+      return `${message}. X says this app's API credits are used up, so nothing can be posted until credits are added. Add credits in the X developer console (Billing), then post again.`;
+    }
     return status === 401
       ? `${message}. X did not recognise the keys. Check that the API key/secret and the access token/secret are from the same app and were not regenerated since, and that none is a Bearer Token or an OAuth 2.0 Client ID/Secret.`
       : message;

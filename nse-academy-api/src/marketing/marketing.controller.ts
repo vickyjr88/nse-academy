@@ -30,6 +30,7 @@ import { fillReportPost } from './x-slot';
 import { publicSiteUrl } from '../site-url';
 import { DEFAULT_PLATFORMS, SOCIAL_PLATFORMS, TIKTOK_PRIVACY_LEVELS } from './x-automation.config';
 import { mediaForPlatform } from './platform-copy';
+import { settleWithin } from './deadline';
 import { accountHealth, summarizePosts } from './social-stats';
 
 // Keys copied from the X console often carry a trailing space or newline, which makes X answer 401.
@@ -160,7 +161,16 @@ class ReportTargetDto {
 class PostReportDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/) reportDate: string;
   @IsArray() @ArrayMinSize(1) @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => ReportTargetDto) targets: ReportTargetDto[];
+  /** Post to an account even if it already has this report. Off by default, so a retry after a timeout cannot post it twice. */
+  @IsOptional() @IsBoolean() force?: boolean;
 }
+
+/**
+ * The most a "post the report" request waits for the platforms. The admin site sits behind nginx, which gives up on a
+ * request at 60 seconds and shows a 502, and Instagram alone can take 30. A platform still posting when this runs out is
+ * reported as pending, keeps going, and shows in the post history when it finishes.
+ */
+export const REPORT_POST_BUDGET_MS = 45_000;
 
 class PostReportToXDto {
   @IsString() @IsNotEmpty() credentialId: string;
@@ -437,14 +447,20 @@ export class MarketingController {
     const cards = await this.marketReportService.getCardSet(dto.reportDate);
     const saved = (await this.automation.view()).config.platforms;
 
-    const seen = new Set<string>();
-    const results: { platform: string; credentialId: string; status: 'posted' | 'skipped' | 'failed'; url?: string; postId?: string; reason?: string }[] = [];
-    for (const t of dto.targets) {
-      if (seen.has(t.credentialId)) continue;
-      seen.add(t.credentialId);
-      // The saved suffix and hashtags apply, so a report reads the same here as in the hourly posts.
-      const target = saved.find((p) => p.platform === t.platform) ?? DEFAULT_PLATFORMS.find((p) => p.platform === t.platform)!;
+    type Row = { platform: string; credentialId: string; status: 'posted' | 'skipped' | 'failed' | 'pending'; url?: string; postId?: string; reason?: string };
+    const targets = dto.targets.filter((t, i, all) => all.findIndex((x) => x.credentialId === t.credentialId) === i);
+
+    // Every platform posts at the same time, so the request takes as long as the slowest one and not all of them added up.
+    const jobs = targets.map(async (t): Promise<Row> => {
       try {
+        if (!dto.force) {
+          const prior = await this.social.publishedReportPost(t.credentialId, dto.reportDate);
+          if (prior) {
+            return { platform: t.platform, credentialId: t.credentialId, status: 'skipped', url: prior.url ?? undefined, reason: 'This report is already posted to this account.' };
+          }
+        }
+        // The saved suffix and hashtags apply, so a report reads the same here as in the hourly posts.
+        const target = saved.find((p) => p.platform === t.platform) ?? DEFAULT_PLATFORMS.find((p) => p.platform === t.platform)!;
         const d = await this.social.publishTarget({ ...target, platform: t.platform }, text, mediaForPlatform(t.platform, cards), t.credentialId, {
           reportType: 'daily',
           reportId: dto.reportDate,
@@ -453,18 +469,17 @@ export class MarketingController {
         if (d.status === 'posted' && t.platform === 'x' && d.postId) {
           await this.marketReportService.markAsPostedToX(dto.reportDate, d.postId).catch(() => undefined);
         }
-        results.push({
-          platform: t.platform,
-          credentialId: t.credentialId,
-          status: d.status === 'posted' ? 'posted' : 'skipped',
-          url: d.url,
-          postId: d.postId,
-          reason: d.reason,
-        });
+        return { platform: t.platform, credentialId: t.credentialId, status: d.status === 'posted' ? 'posted' : 'skipped', url: d.url, postId: d.postId, reason: d.reason };
       } catch (e) {
-        results.push({ platform: t.platform, credentialId: t.credentialId, status: 'failed', reason: (e as Error).message });
+        return { platform: t.platform, credentialId: t.credentialId, status: 'failed', reason: (e as Error).message };
       }
-    }
+    });
+    const results = await settleWithin(jobs, REPORT_POST_BUDGET_MS, (i): Row => ({
+      platform: targets[i].platform,
+      credentialId: targets[i].credentialId,
+      status: 'pending',
+      reason: 'Still posting. It will appear in the post history when it finishes.',
+    }));
     return { reportDate: dto.reportDate, results };
   }
 

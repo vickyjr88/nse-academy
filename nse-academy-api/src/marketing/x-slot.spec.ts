@@ -37,6 +37,23 @@ describe('dueSlot', () => {
     expect(dueSlot(enabled, ten, { ...state, lastPostMinute: 10 * 60 })).toEqual({ action: 'idle', reason: 'gap' });
     expect(dueSlot(enabled, ten, state)).toMatchObject({ action: 'fire', slot: { id: 'mover-am' } });
   });
+
+  it('never holds the evening wrap (the day\'s report) back for the daily cap or the gap, so a full day of hourly posts cannot starve it', () => {
+    const enabled = { ...config, enabled: true };
+    const wrap = clockAt('2026-11-05T18:10:00Z'); // 21:10 Nairobi
+    expect(dueSlot(enabled, wrap, { ...state, postsToday: 8 })).toMatchObject({ action: 'fire', slot: { id: 'evening-wrap' } });
+    expect(dueSlot(enabled, wrap, { ...state, postsToday: 50, lastPostMinute: 21 * 60 + 5 })).toMatchObject({ action: 'fire', slot: { id: 'evening-wrap' } });
+  });
+
+  it('still does not repeat the evening wrap once it has run', () => {
+    const enabled = { ...config, enabled: true };
+    expect(dueSlot(enabled, clockAt('2026-11-05T18:10:00Z'), { ...state, postsToday: 8, ranSlotIds: ['evening-wrap'] })).toEqual({ action: 'idle', reason: 'none-due' });
+  });
+
+  it('keeps the cap for the hourly posts', () => {
+    const enabled = { ...config, enabled: true };
+    expect(dueSlot(enabled, clockAt('2026-11-05T13:05:00Z'), { ...state, postsToday: 8 })).toEqual({ action: 'idle', reason: 'daily-cap' });
+  });
 });
 
 describe('renderSlot', () => {

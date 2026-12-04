@@ -1,4 +1,4 @@
-import { MarketingController } from './marketing.controller';
+import { MarketingController, REPORT_POST_BUDGET_MS } from './marketing.controller';
 import { mediaForPlatform } from './platform-copy';
 
 const cards = { story: ['s1', 's2', 's3', 's4', 's5'], feed: ['f1', 'f2'] };
@@ -13,7 +13,7 @@ function make(overrides: { publishTarget?: jest.Mock } = {}) {
   const publishTarget =
     overrides.publishTarget ??
     jest.fn(async (target: { platform: string }) => ({ platform: target.platform, status: 'posted', postId: `${target.platform}-1`, url: `https://example.test/${target.platform}` }));
-  const social = { publishTarget };
+  const social = { publishTarget, publishedReportPost: jest.fn().mockResolvedValue(null) };
   const automation = { view: jest.fn().mockResolvedValue({ config: { platforms: [{ platform: 'facebook', enabled: true, credentialId: null, suffix: 'Read more', hashtags: '#NSE', tiktokPrivacy: 'SELF_ONLY' }] } }) };
   const config = { get: jest.fn((k: string) => (k === 'WEB_URL' ? 'https://nseacademy.co.ke' : undefined)) };
   const controller = new MarketingController({} as never, marketReport as never, automation as never, {} as never, social as never, config as never);
@@ -85,6 +85,74 @@ describe('MarketingController.postReportToPlatforms', () => {
     marketReport.getReportForXPosting.mockRejectedValue(new Error('Report 2026-11-20 is not published yet.'));
     await expect(controller.postReportToPlatforms({ reportDate: '2026-11-20', targets: [{ platform: 'x', credentialId: 'cx' }] })).rejects.toThrow('not published');
     expect(publishTarget).not.toHaveBeenCalled();
+  });
+});
+
+describe('MarketingController.postReportToPlatforms: slow platforms and retries', () => {
+  const targets: { platform: 'x' | 'facebook' | 'instagram'; credentialId: string }[] = [
+    { platform: 'x', credentialId: 'cx' },
+    { platform: 'facebook', credentialId: 'cf' },
+    { platform: 'instagram', credentialId: 'ci' },
+  ];
+
+  afterEach(() => jest.useRealTimers());
+
+  it('posts to every platform at the same time, not one after another', async () => {
+    const resolvers: Array<(v: unknown) => void> = [];
+    const publishTarget = jest.fn((t: { platform: string }) => new Promise((resolve) => resolvers.push(() => resolve({ platform: t.platform, status: 'posted', postId: `${t.platform}-1`, url: `https://example.test/${t.platform}` }))));
+    const { controller } = make({ publishTarget });
+    const pending = controller.postReportToPlatforms({ reportDate: '2026-11-20', targets });
+    await new Promise((r) => setImmediate(r));
+    expect(publishTarget).toHaveBeenCalledTimes(3); // all started before any finished
+    resolvers.forEach((r) => r(undefined));
+    const out = await pending;
+    expect(out.results.map((r) => [r.platform, r.status])).toEqual([['x', 'posted'], ['facebook', 'posted'], ['instagram', 'posted']]);
+  });
+
+  it('answers within the budget and reports a platform still posting as pending, instead of timing the request out', async () => {
+    jest.useFakeTimers();
+    const publishTarget = jest.fn((t: { platform: string }) =>
+      t.platform === 'instagram' ? new Promise(() => undefined) : Promise.resolve({ platform: t.platform, status: 'posted', postId: `${t.platform}-1`, url: `https://example.test/${t.platform}` }),
+    );
+    const { controller } = make({ publishTarget });
+    const pending = controller.postReportToPlatforms({ reportDate: '2026-11-20', targets });
+    await jest.advanceTimersByTimeAsync(REPORT_POST_BUDGET_MS + 100);
+    const out = await pending;
+    expect(out.results.map((r) => [r.platform, r.status])).toEqual([['x', 'posted'], ['facebook', 'posted'], ['instagram', 'pending']]);
+    expect(out.results[2].reason).toMatch(/Still posting/);
+  });
+
+  it('keeps one platform\'s failure from hiding the others, and says why it failed', async () => {
+    const publishTarget = jest.fn(async (t: { platform: string }) => {
+      if (t.platform === 'x') throw new Error('X API 402: credits depleted');
+      return { platform: t.platform, status: 'posted', postId: 'p', url: 'https://example.test' };
+    });
+    const { controller } = make({ publishTarget });
+    const out = await controller.postReportToPlatforms({ reportDate: '2026-11-20', targets });
+    expect(out.results.map((r) => r.status)).toEqual(['failed', 'posted', 'posted']);
+    expect(out.results[0].reason).toContain('402');
+  });
+
+  it('skips an account that already has this report, so a retry after a timeout does not post it twice', async () => {
+    const { controller, social, publishTarget } = make();
+    social.publishedReportPost.mockImplementation(async (credentialId: string) => (credentialId === 'cf' ? { url: 'https://example.test/old' } : null));
+    const out = await controller.postReportToPlatforms({ reportDate: '2026-11-20', targets });
+    expect(publishTarget.mock.calls.map((c) => c[0].platform)).toEqual(['x', 'instagram']);
+    expect(out.results[1]).toMatchObject({ platform: 'facebook', status: 'skipped', url: 'https://example.test/old', reason: 'This report is already posted to this account.' });
+  });
+
+  it('posts again anyway when asked to', async () => {
+    const { controller, social, publishTarget } = make();
+    social.publishedReportPost.mockResolvedValue({ url: 'https://example.test/old' });
+    await controller.postReportToPlatforms({ reportDate: '2026-11-20', targets, force: true });
+    expect(publishTarget).toHaveBeenCalledTimes(3);
+    expect(social.publishedReportPost).not.toHaveBeenCalled();
+  });
+
+  it('posts an account named twice once', async () => {
+    const { controller, publishTarget } = make();
+    await controller.postReportToPlatforms({ reportDate: '2026-11-20', targets: [targets[0], targets[0]] });
+    expect(publishTarget).toHaveBeenCalledTimes(1);
   });
 });
 

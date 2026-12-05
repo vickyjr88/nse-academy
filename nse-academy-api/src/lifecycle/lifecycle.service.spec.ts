@@ -35,7 +35,7 @@ function makeService() {
       update: jest.fn().mockResolvedValue({}),
     },
   };
-  const brevo = { sendTransactional: jest.fn().mockResolvedValue(undefined) };
+  const brevo = { sendTransactional: jest.fn().mockResolvedValue({ sent: true }) };
   const config = { get: jest.fn().mockReturnValue(undefined) };
 
   const service = new LifecycleService(prisma as never, brevo as never, config as never);
@@ -285,7 +285,7 @@ describe('LifecycleService manual trigger', () => {
     const where = (prisma.user.findMany as jest.Mock).mock.calls[0][0].where;
     expect(where.createdAt).toBeUndefined();
     expect(brevo.sendTransactional).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ sent: 1, failed: 0 });
+    expect(result).toEqual({ sent: 1, failed: 0, skipped: 0 });
   });
 });
 

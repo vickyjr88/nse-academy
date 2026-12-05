@@ -1,7 +1,13 @@
-import { Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { IsISO8601 } from 'class-validator';
 import { ApiHeader, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { AdminAuthGuard } from '../admin/admin-auth.guard';
 import { LifecycleService } from './lifecycle.service';
+
+class ScheduleFlowDto {
+  /** When to run it: an ISO 8601 time with its offset, e.g. 2026-12-06T09:00:00+03:00. */
+  @IsISO8601() runAt: string;
+}
 
 /**
  * Manual backfill trigger for the signup-nurture flows (day1/7/14), kept as
@@ -28,5 +34,24 @@ export class LifecycleTriggerController {
   @ApiParam({ name: 'flow', enum: ['day1-nurture', 'day7-nurture', 'day14-nurture'] })
   trigger(@Param('flow') flow: string) {
     return this.lifecycle.triggerManually(flow);
+  }
+
+  @Post('trigger/:flow/schedule')
+  @ApiOperation({ summary: 'Run a flow once at a chosen time instead of now. The admin is emailed the result.' })
+  @ApiParam({ name: 'flow', enum: ['day1-nurture', 'day7-nurture', 'day14-nurture', 'download-mobile-app'] })
+  schedule(@Param('flow') flow: string, @Body() body: ScheduleFlowDto) {
+    return this.lifecycle.scheduleFlow(flow, new Date(body.runAt));
+  }
+
+  @Get('schedules')
+  @ApiOperation({ summary: 'Scheduled flow runs, newest first' })
+  schedules() {
+    return this.lifecycle.listSchedules();
+  }
+
+  @Delete('schedules/:id')
+  @ApiOperation({ summary: 'Cancel a scheduled run that has not started' })
+  cancel(@Param('id') id: string) {
+    return this.lifecycle.cancelSchedule(id);
   }
 }

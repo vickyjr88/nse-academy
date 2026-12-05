@@ -32,6 +32,16 @@ interface Campaign {
   createdAt: string;
 }
 
+interface Draft {
+  id: string;
+  name: string;
+  subject: string;
+  htmlContent: string;
+  tier: string | null;
+  tagId: string | null;
+  updatedAt: string;
+}
+
 interface TagOption {
   id: string;
   name: string;
@@ -58,6 +68,71 @@ export function ComposeEmail() {
 
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaignsLoading, setCampaignsLoading] = useState(true);
+
+  // Saved drafts: written now, sent later. The audience is worked out when it is sent, not when it is saved.
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draftNote, setDraftNote] = useState<string | null>(null);
+
+  const adminHeaders = { 'Content-Type': 'application/json', 'x-admin-key': NSE_ADMIN_KEY };
+
+  async function fetchDrafts() {
+    try {
+      const res = await fetch(`${NSE_API_URL}/admin/broadcast/drafts`, { headers: adminHeaders });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setDrafts(await res.json());
+    } catch {
+      setDrafts([]);
+    }
+  }
+
+  function openDraft(d: Draft) {
+    setSubject(d.subject);
+    setHtmlContent(d.htmlContent);
+    setTier((d.tier ?? '') as Tier);
+    setTagId(d.tagId ?? '');
+    setDraftId(d.id);
+    setDraftNote(`Opened "${d.name}". Check it, then send it below or save your changes.`);
+    setError(null);
+  }
+
+  async function saveDraft() {
+    const current = drafts.find((d) => d.id === draftId);
+    const name = window.prompt('Name this draft', current?.name ?? subject.trim().slice(0, 60));
+    if (!name || !name.trim()) return;
+    setDraftBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${NSE_API_URL}/admin/broadcast/drafts${draftId ? `/${draftId}` : ''}`, {
+        method: draftId ? 'PUT' : 'POST',
+        headers: adminHeaders,
+        body: JSON.stringify({ name: name.trim(), subject, htmlContent, tier: tier || undefined, tagId: tagId || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(Array.isArray(data?.message) ? data.message.join(' ') : data?.message || `HTTP ${res.status}`);
+      setDraftId(data.id);
+      setDraftNote(`Saved as "${data.name}". Nothing was sent.`);
+      fetchDrafts();
+    } catch (e: any) {
+      setError(e.message || 'Could not save the draft');
+    } finally {
+      setDraftBusy(false);
+    }
+  }
+
+  async function deleteDraft(d: Draft) {
+    if (!window.confirm(`Delete the draft "${d.name}"?`)) return;
+    try {
+      const res = await fetch(`${NSE_API_URL}/admin/broadcast/drafts/${d.id}`, { method: 'DELETE', headers: adminHeaders });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (draftId === d.id) setDraftId(null);
+      setDraftNote(`Deleted "${d.name}".`);
+      fetchDrafts();
+    } catch (e: any) {
+      setError(e.message || 'Could not delete the draft');
+    }
+  }
 
   async function fetchCampaigns() {
     try {
@@ -89,6 +164,7 @@ export function ComposeEmail() {
   useEffect(() => {
     fetchCampaigns();
     fetchTags();
+    fetchDrafts();
   }, []);
 
   useEffect(() => {
@@ -141,6 +217,12 @@ export function ComposeEmail() {
       setSuccess(data);
       setConfirmed(false);
       fetchCampaigns();
+      // A draft that has been sent is finished: remove it so it is not sent a second time by mistake.
+      if (draftId) {
+        fetch(`${NSE_API_URL}/admin/broadcast/drafts/${draftId}`, { method: 'DELETE', headers: adminHeaders }).catch(() => undefined);
+        setDraftId(null);
+        fetchDrafts();
+      }
     } catch (e: any) {
       setError(e.message || 'Failed to send broadcast');
     } finally {
@@ -193,6 +275,44 @@ export function ComposeEmail() {
           <Alert closeLabel="Close" title="Failed to send" variant="danger" onClose={() => setError(null)}>
             {error}
           </Alert>
+        </Box>
+      )}
+
+      {draftNote && (
+        <Box paddingBottom={4}>
+          <Alert closeLabel="Close" title="Draft" variant="default" onClose={() => setDraftNote(null)}>
+            {draftNote}
+          </Alert>
+        </Box>
+      )}
+
+      {drafts.length > 0 && (
+        <Box paddingBottom={6}>
+          <Typography variant="delta">Saved drafts</Typography>
+          <Box paddingTop={1} paddingBottom={2}>
+            <Typography variant="pi" textColor="neutral600">
+              Written ahead of time and not sent. Open one to check it, then send it when you are ready. Who receives it is worked out at that moment.
+            </Typography>
+          </Box>
+          {drafts.map((d) => (
+            <Flex key={d.id} justifyContent="space-between" alignItems="center" gap={3} paddingTop={2} paddingBottom={2} style={{ borderTop: '1px solid rgba(128,128,128,.25)' }}>
+              <Box>
+                <Typography fontWeight={d.id === draftId ? 'bold' : 'semiBold'}>{d.name}</Typography>
+                <br />
+                <Typography variant="pi" textColor="neutral600">
+                  {d.subject} · {d.tier ? `${d.tier} tier` : 'all users'} · saved {new Date(d.updatedAt).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </Typography>
+              </Box>
+              <Flex gap={2}>
+                <Button size="S" variant="secondary" onClick={() => openDraft(d)}>
+                  Open
+                </Button>
+                <Button size="S" variant="danger-light" onClick={() => deleteDraft(d)}>
+                  Delete
+                </Button>
+              </Flex>
+            </Flex>
+          ))}
         </Box>
       )}
 
@@ -263,11 +383,14 @@ export function ComposeEmail() {
           I understand this sends immediately to {audienceCount ?? 0} real users and cannot be undone.
         </Checkbox>
 
-        <Box>
+        <Flex gap={3}>
           <Button onClick={handleSend} disabled={!canSend} loading={sending}>
             Send Announcement
           </Button>
-        </Box>
+          <Button variant="secondary" onClick={saveDraft} disabled={!subject.trim() || htmlContent.trim().length < 10} loading={draftBusy}>
+            {draftId ? 'Save changes to draft' : 'Save as draft'}
+          </Button>
+        </Flex>
       </Flex>
 
       <Box paddingTop={8}>

@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { BrevoService } from '../brevo/brevo.service';
 import { Resolver, hasMailServer, screenAddresses } from '../brevo/deliverability';
 import { ComposeBroadcastDto } from './dto/compose-broadcast.dto';
+import { BroadcastDraftDto } from './dto/broadcast-draft.dto';
 
 // Brevo rate-limits bursts of contact writes: ten at once dropped a third of an audience in practice.
 const SYNC_CONCURRENCY = 5;
@@ -205,6 +206,35 @@ export class BroadcastService {
       // always a Brevo config issue (missing key, invalid list) worth acting on.
       throw new BadRequestException((err as Error).message || 'Failed to send broadcast via Brevo');
     }
+  }
+
+  // ---- drafts: a campaign written now and sent later
+
+  /** Saved campaigns, newest first. Nothing is sent and no audience is built until one is sent from the Send email page. */
+  listDrafts() {
+    return this.prisma.broadcastDraft.findMany({ orderBy: { updatedAt: 'desc' }, take: 50 });
+  }
+
+  createDraft(dto: BroadcastDraftDto) {
+    return this.prisma.broadcastDraft.create({
+      data: { name: dto.name.trim(), subject: dto.subject.trim(), htmlContent: dto.htmlContent, tier: dto.tier ?? null, tagId: dto.tagId || null },
+    });
+  }
+
+  async updateDraft(id: string, dto: BroadcastDraftDto) {
+    const existing = await this.prisma.broadcastDraft.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Draft not found');
+    return this.prisma.broadcastDraft.update({
+      where: { id },
+      data: { name: dto.name.trim(), subject: dto.subject.trim(), htmlContent: dto.htmlContent, tier: dto.tier ?? null, tagId: dto.tagId || null },
+    });
+  }
+
+  async deleteDraft(id: string) {
+    const existing = await this.prisma.broadcastDraft.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException('Draft not found');
+    await this.prisma.broadcastDraft.delete({ where: { id } });
+    return { deleted: true };
   }
 
   async listCampaigns(params: { page: number; limit: number }) {

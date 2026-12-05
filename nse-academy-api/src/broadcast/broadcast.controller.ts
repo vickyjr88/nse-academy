@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiHeader, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AdminAuthGuard } from '../admin/admin-auth.guard';
 import { BroadcastService } from './broadcast.service';
 import { ComposeBroadcastDto } from './dto/compose-broadcast.dto';
+import { BroadcastDraftDto } from './dto/broadcast-draft.dto';
 
 @ApiTags('admin')
 @ApiHeader({ name: 'x-admin-key', required: true, description: 'Admin API key' })
@@ -26,6 +27,30 @@ export class BroadcastController {
   @ApiOperation({ summary: 'Compose and immediately send an announcement email to all (or filtered) users' })
   send(@Body() dto: ComposeBroadcastDto) {
     return this.broadcast.composeAndSend(dto);
+  }
+
+  @Get('drafts')
+  @ApiOperation({ summary: 'Campaigns saved to be sent later' })
+  listDrafts() {
+    return this.broadcast.listDrafts();
+  }
+
+  @Post('drafts')
+  @ApiOperation({ summary: 'Save a campaign as a draft. Nothing is sent; the audience is worked out when it is sent.' })
+  createDraft(@Body() dto: BroadcastDraftDto) {
+    return this.broadcast.createDraft(dto);
+  }
+
+  @Put('drafts/:id')
+  @ApiOperation({ summary: 'Change a saved draft' })
+  updateDraft(@Param('id') id: string, @Body() dto: BroadcastDraftDto) {
+    return this.broadcast.updateDraft(id, dto);
+  }
+
+  @Delete('drafts/:id')
+  @ApiOperation({ summary: 'Delete a saved draft' })
+  deleteDraft(@Param('id') id: string) {
+    return this.broadcast.deleteDraft(id);
   }
 
   @Get('campaigns')

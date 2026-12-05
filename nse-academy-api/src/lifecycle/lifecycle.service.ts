@@ -6,10 +6,11 @@ import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { BrevoService } from '../brevo/brevo.service';
+import { BrevoService, SendResult } from '../brevo/brevo.service';
 import { renderEmailHtml, renderEmailText } from '../brevo/email-template';
 import { assignVariant } from './ab-variant.util';
 import { publicSiteUrl } from '../site-url';
+import { AdminNotifierService } from '../admin-notifier/admin-notifier.service';
 
 /**
  * Every engagement flow a user can move through. Kept as a single source
@@ -68,6 +69,7 @@ export class LifecycleService {
     private brevo: BrevoService,
     private config: ConfigService,
     @Optional() private monitor?: JobMonitorService,
+    @Optional() private notifier?: AdminNotifierService,
   ) {}
 
   private webUrl(): string {
@@ -184,32 +186,49 @@ export class LifecycleService {
     });
   }
 
+  /**
+   * What a send result means for a flow. A message handed to Brevo is "sent". An address that can never receive mail
+   * (suppressed, a throwaway domain, no mail server) is "skipped": the flow is finished for that person and is not tried
+   * again. Anything else (Brevo down, email not configured) throws, so the caller records a failure and does NOT mark the
+   * person as done, and the next run tries again. Before this, a result that was not "sent" was ignored and the person was
+   * marked as emailed anyway.
+   */
+  private async deliver(send: Promise<SendResult>): Promise<'sent' | 'skipped'> {
+    const result = await send;
+    if (result.sent) return 'sent';
+    if (result.blocked) return 'skipped';
+    throw new Error(result.reason);
+  }
+
   private async sendNurtureBatch(
     users: { id: string; email: string; name: string }[],
     flow: LifecycleFlow,
     sentAtField: 'day1EmailSentAt' | 'day7EmailSentAt' | 'day14EmailSentAt' | 'mobileAppPromptSentAt',
-    plan: (user: { id: string; email: string; name: string }) => { metadata?: Record<string, unknown>; send: () => Promise<void> },
-  ): Promise<{ sent: number; failed: number }> {
-    if (users.length === 0) return { sent: 0, failed: 0 };
+    plan: (user: { id: string; email: string; name: string }) => { metadata?: Record<string, unknown>; send: () => Promise<SendResult> },
+  ): Promise<{ sent: number; failed: number; skipped: number }> {
+    if (users.length === 0) return { sent: 0, failed: 0, skipped: 0 };
     this.logger.log(`Running ${flow} for ${users.length} user(s)`);
 
     let sent = 0;
     let failed = 0;
+    let skipped = 0;
     for (const user of users) {
       const { metadata, send } = plan(user);
       const entryId = await this.enterFlow(user.id, flow, metadata);
       try {
-        await send();
+        const outcome = await this.deliver(send());
+        // Stamped for both: someone who can never receive the email must not be picked again every run.
         await this.prisma.user.update({ where: { id: user.id }, data: { [sentAtField]: new Date() } });
-        await this.completeFlow(entryId, 'sent');
-        sent++;
+        await this.completeFlow(entryId, outcome);
+        if (outcome === 'sent') sent++;
+        else skipped++;
       } catch (err) {
         this.logger.error(`${flow} failed for user ${user.id}: ${(err as Error).message}`);
         await this.completeFlow(entryId, 'failed');
         failed++;
       }
     }
-    return { sent, failed };
+    return { sent, failed, skipped };
   }
 
   /**
@@ -349,12 +368,12 @@ export class LifecycleService {
       }
       const entryId = await this.enterFlow(admin.id, 'corporate-expiry-warning', { licenseId: license.id, orgId: license.orgId });
       try {
-        await this.sendCorporateExpiringSoonEmail(admin.email, admin.name, license.org.name, license.seats, license.currentPeriodEnd);
+        const outcome = await this.deliver(this.sendCorporateExpiringSoonEmail(admin.email, admin.name, license.org.name, license.seats, license.currentPeriodEnd));
         await this.prisma.corporateLicense.update({
           where: { id: license.id },
           data: { expiryWarningSentAt: new Date() },
         });
-        await this.completeFlow(entryId, 'sent');
+        await this.completeFlow(entryId, outcome);
       } catch (err) {
         this.logger.error(`Corporate expiring-soon email failed for license ${license.id}: ${(err as Error).message}`);
         await this.completeFlow(entryId, 'failed');
@@ -392,12 +411,12 @@ export class LifecycleService {
     for (const sub of candidates) {
       const entryId = await this.enterFlow(sub.userId, 'renewal-nudge');
       try {
-        await this.sendRenewalNudgeEmail(sub.user.email, sub.user.name);
+        const outcome = await this.deliver(this.sendRenewalNudgeEmail(sub.user.email, sub.user.name));
         await this.prisma.subscription.update({
           where: { userId: sub.userId },
           data: { renewalNudgeSentAt: new Date() },
         });
-        await this.completeFlow(entryId, 'sent');
+        await this.completeFlow(entryId, outcome);
       } catch (err) {
         this.logger.error(`Renewal-nudge email failed for user ${sub.userId}: ${(err as Error).message}`);
         await this.completeFlow(entryId, 'failed');
@@ -440,12 +459,12 @@ export class LifecycleService {
       const variant = assignVariant(sub.userId, 'winback-pitch', WINBACK_VARIANTS);
       const entryId = await this.enterFlow(sub.userId, 'winback', { variant });
       try {
-        await this.sendWinbackEmail(sub.user.email, sub.user.name, variant);
+        const outcome = await this.deliver(this.sendWinbackEmail(sub.user.email, sub.user.name, variant));
         await this.prisma.subscription.update({
           where: { userId: sub.userId },
           data: { winbackSentAt: new Date() },
         });
-        await this.completeFlow(entryId, 'sent');
+        await this.completeFlow(entryId, outcome);
       } catch (err) {
         this.logger.error(`Win-back email failed for user ${sub.userId}: ${(err as Error).message}`);
         await this.completeFlow(entryId, 'failed');
@@ -664,7 +683,7 @@ export class LifecycleService {
    * cron would eventually do on its own - this is a "run it now instead of
    * waiting," not a separate code path with its own rules.
    */
-  async triggerManually(flow: string): Promise<{ sent: number; failed: number }> {
+  async triggerManually(flow: string): Promise<{ sent: number; failed: number; skipped?: number }> {
     this.assertTriggerable(flow);
     this.logger.log(`Manually triggering ${flow} for all eligible existing users`);
     if (flow === 'day1-nurture') return this.runDay1Nurture();
@@ -675,71 +694,136 @@ export class LifecycleService {
   }
 
   // ---------------------------------------------------------------------
-  // Email composition
+  // Scheduled runs: a manual flow set to go once, at a chosen time
   // ---------------------------------------------------------------------
 
-  private async sendDay1Email(email: string, name: string): Promise<void> {
-    const firstName = name.split(' ')[0];
-    const dashboardUrl = `${this.webUrl()}/dashboard`;
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: 'Getting started on NSE Academy',
-        htmlContent: renderEmailHtml({
-          eyebrow: 'Welcome',
-          heading: `Here's where to start, ${firstName}`,
-          bodyHtml: [
-            "You're in - the free tier includes your investor profiler quiz result, the first 3 modules, and the full NSE glossary. Worth a look before anything else.",
-            'If you want to see what a real trade actually costs you after broker fees, or get a second opinion before your next NSE buy, that\'s what the paid plans are built for.',
-          ],
-          button: { label: 'Go to Dashboard', url: dashboardUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: `Here's where to start, ${firstName}`,
-          bodyText: [
-            "You're in - the free tier includes your investor profiler quiz result, the first 3 modules, and the full NSE glossary. Worth a look before anything else.",
-            "If you want to see what a real trade actually costs you after broker fees, or get a second opinion before your next NSE buy, that's what the paid plans are built for.",
-          ],
-          button: { label: 'Dashboard', url: dashboardUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['lifecycle-day1'],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send Day 1 email to ${email}: ${(err as Error).message}`);
+  /** How far ahead a run can be set, so a typo in the year cannot park one for years. */
+  static readonly MAX_SCHEDULE_AHEAD_DAYS = 60;
+
+  async scheduleFlow(flow: string, runAt: Date) {
+    this.assertTriggerable(flow);
+    if (Number.isNaN(runAt.getTime())) throw new BadRequestException('runAt must be a valid date and time');
+    if (runAt.getTime() < Date.now() - 60_000) throw new BadRequestException('runAt must be in the future');
+    if (runAt.getTime() > Date.now() + LifecycleService.MAX_SCHEDULE_AHEAD_DAYS * 86_400_000) {
+      throw new BadRequestException(`runAt must be within ${LifecycleService.MAX_SCHEDULE_AHEAD_DAYS} days`);
+    }
+    return this.prisma.flowSchedule.create({ data: { flow, runAt } });
+  }
+
+  listSchedules(limit = 20) {
+    return this.prisma.flowSchedule.findMany({ orderBy: { runAt: 'desc' }, take: Math.min(Math.max(limit, 1), 100) });
+  }
+
+  /** Only a run that has not started can be cancelled. */
+  async cancelSchedule(id: string) {
+    const r = await this.prisma.flowSchedule.updateMany({ where: { id, status: 'pending' }, data: { status: 'cancelled' } });
+    if (r.count === 0) throw new NotFoundException('No pending scheduled run with that id');
+    return { cancelled: true };
+  }
+
+  /**
+   * Every minute: run what has come due. A run is claimed with a single conditional update, so two instances (or two
+   * ticks) cannot both start it, and a scheduled email goes out once. The admin is emailed the result either way.
+   */
+  @Cron('* * * * *')
+  async runDueSchedules(now: Date = new Date()): Promise<void> {
+    const due = await this.prisma.flowSchedule.findMany({ where: { status: 'pending', runAt: { lte: now } }, orderBy: { runAt: 'asc' }, take: 5 });
+    for (const run of due) {
+      const claimed = await this.prisma.flowSchedule.updateMany({ where: { id: run.id, status: 'pending' }, data: { status: 'running', startedAt: new Date() } });
+      if (claimed.count !== 1) continue;
+      await tracked(
+        this.monitor,
+        'lifecycle-scheduled-flow',
+        async () => {
+          try {
+            const result = await this.triggerManually(run.flow);
+            await this.prisma.flowSchedule.update({ where: { id: run.id }, data: { status: 'done', doneAt: new Date(), result: result as unknown as Prisma.InputJsonValue } });
+            await this.reportScheduledRun(run.flow, `${result.sent} sent, ${result.skipped ?? 0} skipped (address cannot receive mail), ${result.failed} failed`, result.failed > 0);
+            return result;
+          } catch (err) {
+            const message = (err as Error).message;
+            this.logger.error(`Scheduled ${run.flow} failed: ${message}`);
+            await this.prisma.flowSchedule.update({ where: { id: run.id }, data: { status: 'failed', doneAt: new Date(), error: message.slice(0, 500) } });
+            await this.reportScheduledRun(run.flow, `it could not run: ${message}`, true);
+            return { sent: 0, failed: 0 };
+          }
+        },
+        (r) => `${run.flow}: ${r.sent} sent, ${r.failed} failed`,
+      );
     }
   }
 
-  private async sendDay7Email(email: string, name: string): Promise<void> {
+  private async reportScheduledRun(flow: string, summary: string, problem: boolean): Promise<void> {
+    await this.notifier
+      ?.notify({
+        subject: `Scheduled email ${problem ? 'needs a look' : 'sent'}: ${flow}`,
+        eyebrow: 'Scheduled email',
+        heading: problem ? `The scheduled ${flow} email needs a look` : `The scheduled ${flow} email went out`,
+        bodyText: [summary],
+        bodyHtml: [summary],
+        tags: ['scheduled-flow'],
+      })
+      .catch(() => undefined);
+  }
+
+  // ---------------------------------------------------------------------
+  // Email composition
+  // ---------------------------------------------------------------------
+
+  private async sendDay1Email(email: string, name: string): Promise<SendResult> {
+    const firstName = name.split(' ')[0];
+    const dashboardUrl = `${this.webUrl()}/dashboard`;
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: 'Getting started on NSE Academy',
+      htmlContent: renderEmailHtml({
+        eyebrow: 'Welcome',
+        heading: `Here's where to start, ${firstName}`,
+        bodyHtml: [
+          "You're in - the free tier includes your investor profiler quiz result, the first 3 modules, and the full NSE glossary. Worth a look before anything else.",
+          'If you want to see what a real trade actually costs you after broker fees, or get a second opinion before your next NSE buy, that\'s what the paid plans are built for.',
+        ],
+        button: { label: 'Go to Dashboard', url: dashboardUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: `Here's where to start, ${firstName}`,
+        bodyText: [
+          "You're in - the free tier includes your investor profiler quiz result, the first 3 modules, and the full NSE glossary. Worth a look before anything else.",
+          "If you want to see what a real trade actually costs you after broker fees, or get a second opinion before your next NSE buy, that's what the paid plans are built for.",
+        ],
+        button: { label: 'Dashboard', url: dashboardUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['lifecycle-day1'],
+    });
+  }
+
+  private async sendDay7Email(email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const learnUrl = `${this.webUrl()}/learn`;
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: "Haven't started a module yet?",
-        htmlContent: renderEmailHtml({
-          eyebrow: 'Still Free, Still Waiting',
-          heading: `Your first module is still there, ${firstName}`,
-          bodyHtml: [
-            "No pressure - just a reminder that your free modules and the NSE glossary are sitting ready whenever you have 10 minutes.",
-          ],
-          button: { label: 'Start a module', url: learnUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: `Your first module is still there, ${firstName}`,
-          bodyText: [
-            'No pressure - just a reminder that your free modules and the NSE glossary are sitting ready whenever you have 10 minutes.',
-          ],
-          button: { label: 'Start a module', url: learnUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['lifecycle-day7'],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send Day 7 email to ${email}: ${(err as Error).message}`);
-    }
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: "Haven't started a module yet?",
+      htmlContent: renderEmailHtml({
+        eyebrow: 'Still Free, Still Waiting',
+        heading: `Your first module is still there, ${firstName}`,
+        bodyHtml: [
+          "No pressure - just a reminder that your free modules and the NSE glossary are sitting ready whenever you have 10 minutes.",
+        ],
+        button: { label: 'Start a module', url: learnUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: `Your first module is still there, ${firstName}`,
+        bodyText: [
+          'No pressure - just a reminder that your free modules and the NSE glossary are sitting ready whenever you have 10 minutes.',
+        ],
+        button: { label: 'Start a module', url: learnUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['lifecycle-day7'],
+    });
   }
 
   /**
@@ -749,7 +833,7 @@ export class LifecycleService {
    * fit-score pitch instead. Both still mention pricing plainly and link
    * to the same /pricing page - only the hook and CTA differ.
    */
-  private async sendDay14Email(email: string, name: string, variant: Day14Variant): Promise<void> {
+  private async sendDay14Email(email: string, name: string, variant: Day14Variant): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
     const tradeJournalCopy = {
@@ -776,29 +860,25 @@ export class LifecycleService {
     };
     const copy = variant === 'stock-advisor' ? stockAdvisorCopy : tradeJournalCopy;
 
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: copy.subject,
-        htmlContent: renderEmailHtml({
-          eyebrow: copy.eyebrow,
-          heading: copy.heading,
-          bodyHtml: copy.body,
-          infoBox: copy.infoBox,
-          button: { label: copy.buttonLabel, url: pricingUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: copy.heading,
-          bodyText: copy.body,
-          button: { label: copy.buttonLabel, url: pricingUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['lifecycle-day14', `variant:${variant}`],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send Day 14 email (variant ${variant}) to ${email}: ${(err as Error).message}`);
-    }
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: copy.subject,
+      htmlContent: renderEmailHtml({
+        eyebrow: copy.eyebrow,
+        heading: copy.heading,
+        bodyHtml: copy.body,
+        infoBox: copy.infoBox,
+        button: { label: copy.buttonLabel, url: pricingUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: copy.heading,
+        bodyText: copy.body,
+        button: { label: copy.buttonLabel, url: pricingUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['lifecycle-day14', `variant:${variant}`],
+    });
   }
 
   private async sendCorporateExpiringSoonEmail(
@@ -807,69 +887,61 @@ export class LifecycleService {
     orgName: string,
     seats: number,
     currentPeriodEnd: Date,
-  ): Promise<void> {
+  ): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const billingUrl = `${this.webUrl()}/corporate/billing`;
     const expiresOn = currentPeriodEnd.toLocaleDateString('en-KE', { year: 'numeric', month: 'long', day: 'numeric' });
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: `${orgName}'s NSE Academy license expires soon`,
-        htmlContent: renderEmailHtml({
-          eyebrow: 'Expiring Soon',
-          heading: `${orgName}'s license renews or ends on ${expiresOn}`,
-          bodyHtml: [
-            `Your organization's ${seats}-seat license renews or ends on <strong>${expiresOn}</strong>. Renew now so your team doesn't lose access.`,
-          ],
-          button: { label: 'Renew your license', url: billingUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: `${orgName}'s license renews or ends on ${expiresOn}`,
-          bodyText: [
-            `Your organization's ${seats}-seat license renews or ends on ${expiresOn}. Renew now so your team doesn't lose access.`,
-          ],
-          button: { label: 'Renew your license', url: billingUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['corporate-license-expiring-soon'],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send corporate expiring-soon email to ${email}: ${(err as Error).message}`);
-    }
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: `${orgName}'s NSE Academy license expires soon`,
+      htmlContent: renderEmailHtml({
+        eyebrow: 'Expiring Soon',
+        heading: `${orgName}'s license renews or ends on ${expiresOn}`,
+        bodyHtml: [
+          `Your organization's ${seats}-seat license renews or ends on <strong>${expiresOn}</strong>. Renew now so your team doesn't lose access.`,
+        ],
+        button: { label: 'Renew your license', url: billingUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: `${orgName}'s license renews or ends on ${expiresOn}`,
+        bodyText: [
+          `Your organization's ${seats}-seat license renews or ends on ${expiresOn}. Renew now so your team doesn't lose access.`,
+        ],
+        button: { label: 'Renew your license', url: billingUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['corporate-license-expiring-soon'],
+    });
   }
 
-  private async sendRenewalNudgeEmail(email: string, name: string): Promise<void> {
+  private async sendRenewalNudgeEmail(email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: 'Your subscription lapsed - still want it back?',
-        htmlContent: renderEmailHtml({
-          eyebrow: 'Not Renewed Yet',
-          heading: `Your plan moved to free 5 days ago, ${firstName}`,
-          bodyHtml: [
-            "No renewal yet, so this is a quick check-in rather than a full win-back pitch - your account and data are exactly as you left them.",
-            'Renewing takes under a minute if you\'re ready: KSh 300/month for Intermediary, KSh 500/month for Premium, either way cancel anytime.',
-          ],
-          button: { label: 'Renew now', url: pricingUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: `Your plan moved to free 5 days ago, ${firstName}`,
-          bodyText: [
-            'No renewal yet, so this is a quick check-in rather than a full win-back pitch - your account and data are exactly as you left them.',
-            "Renewing takes under a minute if you're ready: KSh 300/month for Intermediary, KSh 500/month for Premium, either way cancel anytime.",
-          ],
-          button: { label: 'Renew now', url: pricingUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['subscription-renewal-nudge'],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send renewal-nudge email to ${email}: ${(err as Error).message}`);
-    }
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: 'Your subscription lapsed - still want it back?',
+      htmlContent: renderEmailHtml({
+        eyebrow: 'Not Renewed Yet',
+        heading: `Your plan moved to free 5 days ago, ${firstName}`,
+        bodyHtml: [
+          "No renewal yet, so this is a quick check-in rather than a full win-back pitch - your account and data are exactly as you left them.",
+          'Renewing takes under a minute if you\'re ready: KSh 300/month for Intermediary, KSh 500/month for Premium, either way cancel anytime.',
+        ],
+        button: { label: 'Renew now', url: pricingUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: `Your plan moved to free 5 days ago, ${firstName}`,
+        bodyText: [
+          'No renewal yet, so this is a quick check-in rather than a full win-back pitch - your account and data are exactly as you left them.',
+          "Renewing takes under a minute if you're ready: KSh 300/month for Intermediary, KSh 500/month for Premium, either way cancel anytime.",
+        ],
+        button: { label: 'Renew now', url: pricingUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['subscription-renewal-nudge'],
+    });
   }
 
   /**
@@ -880,7 +952,7 @@ export class LifecycleService {
    * (see the NSE Academy content package) explicitly ban vague hype, so
    * the "proof" here is a real, visitable feature, not a made-up stat.
    */
-  private async sendWinbackEmail(email: string, name: string, variant: WinbackVariant): Promise<void> {
+  private async sendWinbackEmail(email: string, name: string, variant: WinbackVariant): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
     const advisorsUrl = `${this.webUrl()}/advisors`;
@@ -908,34 +980,30 @@ export class LifecycleService {
     };
     const copy = variant === 'social-proof' ? socialProofCopy : dataStillThereCopy;
 
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: copy.subject,
-        htmlContent: renderEmailHtml({
-          eyebrow: copy.eyebrow,
-          heading: copy.heading,
-          bodyHtml: copy.body,
-          button: { label: copy.buttonLabel, url: copy.buttonUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: copy.heading,
-          bodyText: copy.body,
-          button: { label: copy.buttonLabel, url: copy.buttonUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['subscription-winback', `variant:${variant}`],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send win-back email (variant ${variant}) to ${email}: ${(err as Error).message}`);
-    }
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: copy.subject,
+      htmlContent: renderEmailHtml({
+        eyebrow: copy.eyebrow,
+        heading: copy.heading,
+        bodyHtml: copy.body,
+        button: { label: copy.buttonLabel, url: copy.buttonUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: copy.heading,
+        bodyText: copy.body,
+        button: { label: copy.buttonLabel, url: copy.buttonUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['subscription-winback', `variant:${variant}`],
+    });
   }
 
   /**
    * Run mobile app download prompt for all users who haven't received it yet
    */
-  private async runMobileAppPrompt(): Promise<{ sent: number; failed: number }> {
+  private async runMobileAppPrompt(): Promise<{ sent: number; failed: number; skipped?: number }> {
     const users = await this.prisma.user.findMany({
       where: { mobileAppPromptSentAt: null },
       select: { id: true, email: true, name: true },
@@ -948,36 +1016,32 @@ export class LifecycleService {
   /**
    * Email prompting users to download the mobile app
    */
-  private async sendMobileAppPromptEmail(email: string, name: string): Promise<void> {
+  private async sendMobileAppPromptEmail(email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=net.vitaldigitalmedia.nse_academy';
-    try {
-      await this.brevo.sendTransactional({
-        to: { email, name },
-        subject: 'NSE Academy is now on your phone',
-        htmlContent: renderEmailHtml({
-          eyebrow: 'Download',
-          heading: `Take NSE Academy with you, ${firstName}`,
-          bodyHtml: [
-            'Everything you can do on the web — investor profiler, lessons, trade journal, price alerts — is now in your pocket. Same login, same progress, all synced.',
-            'Download the NSE Academy app from Google Play and pick up where you left off, anytime.',
-          ],
-          button: { label: 'Download from Play Store', url: playStoreUrl },
-          siteUrl: this.webUrl(),
-        }),
-        textContent: renderEmailText({
-          heading: `Take NSE Academy with you, ${firstName}`,
-          bodyText: [
-            'Everything you can do on the web — investor profiler, lessons, trade journal, price alerts — is now in your pocket. Same login, same progress, all synced.',
-            'Download the NSE Academy app from Google Play and pick up where you left off, anytime.',
-          ],
-          button: { label: 'Download from Play Store', url: playStoreUrl },
-          siteUrl: this.webUrl(),
-        }),
-        tags: ['mobile-app-prompt'],
-      });
-    } catch (err) {
-      this.logger.error(`Failed to send mobile app prompt email to ${email}: ${(err as Error).message}`);
-    }
+    return this.brevo.sendTransactional({
+      to: { email, name },
+      subject: 'NSE Academy is now on your phone',
+      htmlContent: renderEmailHtml({
+        eyebrow: 'Download',
+        heading: `Take NSE Academy with you, ${firstName}`,
+        bodyHtml: [
+          'Everything you can do on the web — investor profiler, lessons, trade journal, price alerts — is now in your pocket. Same login, same progress, all synced.',
+          'Download the NSE Academy app from Google Play and pick up where you left off, anytime.',
+        ],
+        button: { label: 'Download from Play Store', url: playStoreUrl },
+        siteUrl: this.webUrl(),
+      }),
+      textContent: renderEmailText({
+        heading: `Take NSE Academy with you, ${firstName}`,
+        bodyText: [
+          'Everything you can do on the web — investor profiler, lessons, trade journal, price alerts — is now in your pocket. Same login, same progress, all synced.',
+          'Download the NSE Academy app from Google Play and pick up where you left off, anytime.',
+        ],
+        button: { label: 'Download from Play Store', url: playStoreUrl },
+        siteUrl: this.webUrl(),
+      }),
+      tags: ['mobile-app-prompt'],
+    });
   }
 }

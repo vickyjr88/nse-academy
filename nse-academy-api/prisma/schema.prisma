@@ -1066,3 +1066,32 @@ model BlogAutopost {
   @@unique([category, key])
   @@index([createdAt])
 }
+
+// A lifecycle flow set to run once at a chosen time. pending -> running -> done | failed, or cancelled before it starts.
+model FlowSchedule {
+  id        String    @id @default(cuid())
+  flow      String
+  runAt     DateTime
+  status    String    @default("pending")
+  result    Json?
+  error     String?
+  startedAt DateTime?
+  doneAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, runAt])
+}
+
+// A campaign saved in the admin Send email tool to be sent later. The audience is worked out when it is sent, not saved
+// here, so a draft written today reaches today's members when it goes out and not the ones from the day it was written.
+model BroadcastDraft {
+  id          String   @id @default(cuid())
+  name        String
+  subject     String
+  htmlContent String
+  tier        String?
+  tagId       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

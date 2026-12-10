@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The shop is /store. /ebooks is what people type and share, so it lands there too.
+  async redirects() {
+    return [
+      { source: "/ebooks", destination: "/store", permanent: false },
+      { source: "/ebooks/buy", destination: "/store", permanent: false },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/stocks", destination: "/dashboard/stocks" },

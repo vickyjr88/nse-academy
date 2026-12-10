@@ -104,6 +104,8 @@ export default async function LandingPage() {
   ]);
 
   const headlineEbook = pickHeadlineEbook(ebooks);
+  // Books that come with their own course are bought on their own, whatever the plan, so each is shown here.
+  const addons = ebooks.filter((b) => b.course_id && b.id !== headlineEbook?.id);
 
   return (
     <div className="min-h-screen bg-white">
@@ -329,6 +331,36 @@ export default async function LandingPage() {
                 Buy the ebook →
               </TrackedLink>
             </div>
+          )}
+
+          {addons.map((book) => (
+            <div
+              key={book.id}
+              className="mt-4 bg-white rounded-2xl border border-gray-200 p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6"
+            >
+              <div className="flex-1 text-center sm:text-left">
+                <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Course + ebook</p>
+                <h3 className="text-xl font-bold text-gray-900 mb-2">{book.name}</h3>
+                <p className="text-sm text-gray-500 mb-4">One payment for the online course and its ebook.</p>
+                <span className="text-2xl font-bold text-gray-900">KSh {book.price.toLocaleString("en-KE")}</span>
+              </div>
+              <TrackedLink
+                href={`/ebooks/buy/${book.id}`}
+                event="ebook_card_clicked"
+                eventProps={{ location: "homepage_addon", productId: book.id, priceKes: book.price }}
+                className="shrink-0 bg-gray-900 text-white font-semibold px-6 py-3.5 rounded-xl hover:bg-gray-800 transition-colors text-sm"
+              >
+                See the course →
+              </TrackedLink>
+            </div>
+          ))}
+
+          {ebooks.length > 0 && (
+            <p className="mt-6 text-center">
+              <Link href="/store" className="text-sm font-semibold text-emerald-700 hover:underline">
+                See all ebooks →
+              </Link>
+            </p>
           )}
         </div>
       </section>

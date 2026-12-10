@@ -7,6 +7,7 @@ import { listModelPortfolios } from "@/lib/model-portfolios";
 import { listResearch } from "@/lib/research";
 
 import { SITE_URL } from "@/lib/seo";
+import { getDigitalProducts } from "@/lib/dexter";
 
 interface PublicSlug {
   slug: string;
@@ -28,7 +29,7 @@ async function getPublicProfileSlugs(): Promise<PublicSlug[]> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [articles, profileSlugs, companies, { data: advisors }, reports, { data: models }, research] = await Promise.all([
+  const [articles, profileSlugs, companies, { data: advisors }, reports, { data: models }, research, books] = await Promise.all([
     getAllArticleEntries(),
     getPublicProfileSlugs(),
     getCompanyDirectory(),
@@ -36,6 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     listMarketReports(100),
     listModelPortfolios(),
     listResearch(),
+    getDigitalProducts(),
   ]);
 
   const staticPages: MetadataRoute.Sitemap = [
@@ -106,5 +108,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.6,
   }));
 
-  return [...staticPages, ...articlePages, ...profilePages, ...companyPages, ...advisorPages, ...reportPages, ...modelPages, ...researchPages];
+  const bookPages: MetadataRoute.Sitemap = books.map((b) => ({
+    url: `${SITE_URL}/ebooks/buy/${b.id}`,
+    changeFrequency: "weekly" as const,
+    priority: 0.7,
+  }));
+
+  return [...bookPages, ...staticPages, ...articlePages, ...profilePages, ...companyPages, ...advisorPages, ...reportPages, ...modelPages, ...researchPages];
 }

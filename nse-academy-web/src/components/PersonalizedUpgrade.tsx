@@ -5,15 +5,13 @@ import Link from "next/link";
 import { TrackedLink } from "@/components/TrackedLink";
 import { trackEvent } from "@/lib/analytics";
 import { getPersonalization } from "@/lib/investorPersonalization";
+import { STOREFRONT_URL } from "@/lib/ebook";
 
 interface PersonalizedUpgradeProps {
   investorType: string;
   source: string;
   ebookProductId?: string;
 }
-
-const STOREFRONT_URL =
-  "https://dexter-api.vitaldigitalmedia.net/api/products/storefront/51fe5af0-266b-419e-8559-3f0febcd74c4";
 
 function useResolvedEbookId(seed?: string) {
   const [id, setId] = useState<string | undefined>(seed);

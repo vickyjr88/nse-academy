@@ -6,10 +6,12 @@ export class InitializePurchaseDto {
   @IsString()
   productId: string;
 
-  @ApiProperty({ example: 999 })
+  /** Ignored: the price comes from our catalogue. Still accepted so older pages keep working. */
+  @ApiPropertyOptional({ example: 999 })
+  @IsOptional()
   @IsNumber()
   @Min(1)
-  priceKes: number;
+  priceKes?: number;
 
   @ApiPropertyOptional({
     example: 'jane@example.com',

@@ -1,54 +1,27 @@
-import {
-  checkoutPathFor,
-  hasSubscriberAccess,
-  subscriberAccessProducts,
-  tierGrantsAccess,
-  TRADING_GUIDE_PRODUCT_ID,
-} from './ebook-access';
+import { checkoutPathFor, subscriberAccessProducts, tierGrantsAccess } from './ebook-access';
+
+const guide = { id: 'guide', includedInIntermediary: true, includedInPremium: true };
+const starter = { id: 'starter', includedInIntermediary: false, includedInPremium: true };
+const forex = { id: 'forex', includedInIntermediary: false, includedInPremium: false };
+const books = [guide, starter, forex];
 
 describe('ebook-access', () => {
-  describe('subscriberAccessProducts', () => {
-    it('returns [] for inactive / missing / free tiers (never null)', () => {
-      expect(subscriberAccessProducts('free', true)).toEqual([]);
-      expect(subscriberAccessProducts('premium', false)).toEqual([]);
-      expect(subscriberAccessProducts(undefined, true)).toEqual([]);
-      expect(subscriberAccessProducts('premium', false)).not.toBeNull();
-    });
-
-    it('returns null for active premium (all ebooks)', () => {
-      expect(subscriberAccessProducts('premium', true)).toBeNull();
-    });
-
-    it('returns the trading guide id for active intermediary', () => {
-      expect(subscriberAccessProducts('intermediary', true)).toEqual([
-        TRADING_GUIDE_PRODUCT_ID,
-      ]);
-    });
+  it('lists nothing for inactive, missing or free subscriptions - never null', () => {
+    expect(subscriberAccessProducts('free', true, books)).toEqual([]);
+    expect(subscriberAccessProducts('premium', false, books)).toEqual([]);
+    expect(subscriberAccessProducts(undefined, true, books)).toEqual([]);
   });
 
-  describe('tierGrantsAccess', () => {
-    it('grants the trading guide to intermediary and everything to premium', () => {
-      expect(tierGrantsAccess('intermediary', TRADING_GUIDE_PRODUCT_ID)).toBe(
-        true,
-      );
-      expect(tierGrantsAccess('intermediary', 'other-product')).toBe(false);
-      expect(tierGrantsAccess('premium', 'any-product')).toBe(true);
-      expect(tierGrantsAccess('free', TRADING_GUIDE_PRODUCT_ID)).toBe(false);
-    });
+  it('includes only the books marked for the plan', () => {
+    expect(subscriberAccessProducts('intermediary', true, books)).toEqual(['guide']);
+    expect(subscriberAccessProducts('premium', true, books)).toEqual(['guide', 'starter']);
   });
 
-  describe('hasSubscriberAccess', () => {
-    it('treats null as all-access and [] as none', () => {
-      expect(hasSubscriberAccess(null, 'anything')).toBe(true);
-      expect(hasSubscriberAccess([], 'anything')).toBe(false);
-      expect(hasSubscriberAccess(undefined, 'anything')).toBe(false);
-      expect(
-        hasSubscriberAccess(
-          [TRADING_GUIDE_PRODUCT_ID],
-          TRADING_GUIDE_PRODUCT_ID,
-        ),
-      ).toBe(true);
-    });
+  it('keeps a course add-on out of every plan unless it is marked', () => {
+    expect(tierGrantsAccess('premium', forex)).toBe(false);
+    expect(tierGrantsAccess('intermediary', forex)).toBe(false);
+    expect(tierGrantsAccess('free', guide)).toBe(false);
+    expect(tierGrantsAccess('premium', null)).toBe(false);
   });
 
   it('builds the checkout path for unpaid downloads', () => {

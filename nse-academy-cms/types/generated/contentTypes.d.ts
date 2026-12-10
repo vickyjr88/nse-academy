@@ -552,6 +552,7 @@ export interface ApiCourseCourse extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     description: Schema.Attribute.Text;
     investor_types: Schema.Attribute.JSON;
+    is_addon: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     is_premium: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -669,6 +670,7 @@ export interface ApiLessonLesson extends Struct.CollectionTypeSchema {
       'api::lesson.lesson'
     > &
       Schema.Attribute.Private;
+    members_body: Schema.Attribute.RichText & Schema.Attribute.Private;
     module: Schema.Attribute.Relation<
       'manyToOne',
       'api::course-module.course-module'

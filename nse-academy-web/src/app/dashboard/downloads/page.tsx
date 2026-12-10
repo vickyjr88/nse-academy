@@ -69,10 +69,9 @@ export default function DownloadsPage() {
   }
 
   const purchases = status?.purchases ?? [];
-  const downloadable = products.filter(
-    (p) =>
-      purchases.some((pur) => pur.productId === p.id) ||
-      hasSubscriberAccess(status?.subscriberAccessProducts, p.id),
+  // From what they own rather than what is on sale, so a withdrawn book stays in the library.
+  const downloadable = (status?.library ?? []).map(
+    (owned) => products.find((p) => p.id === owned.id) ?? ({ ...owned, price: 0 } as unknown as DexterProduct),
   );
   const purchasable = products.filter(
     (p) =>
@@ -101,14 +100,12 @@ export default function DownloadsPage() {
       {paidSub && (
         <div className="bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl px-6 py-4">
           <p className="font-bold text-emerald-800 text-sm">
-            {status?.subscriberAccessProducts === null
-              ? `All ebooks included with your ${status?.subscriptionTier} subscription`
-              : `Trading Guide included with your ${status?.subscriptionTier} subscription`}
+            {`Guides included with your ${status?.subscriptionTier} subscription`}
           </p>
           <p className="text-xs text-emerald-600 mt-0.5">
-            {status?.subscriberAccessProducts === null
-              ? "Download any guide below - no extra charge."
-              : "Upgrade to Premium for every guide."}
+            {status?.subscriptionTier === "premium"
+              ? "Download them below - no extra charge. Course add-ons are sold separately."
+              : "Upgrade to Premium for more guides."}
           </p>
         </div>
       )}

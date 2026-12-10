@@ -204,6 +204,9 @@ export class PaymentsService {
         productId,
         reference,
         priceKes,
+        paidKobo: Number(data.amount ?? 0),
+        currency: data.currency,
+        priceSig: data.metadata?.price_sig,
       });
       this.logger.log(
         `[Webhook] Ebook ${productId} activated for ${email || userId}`,

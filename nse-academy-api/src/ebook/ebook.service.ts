@@ -23,11 +23,7 @@ import { InitializePurchaseDto } from './dto/initialize-purchase.dto';
 import { Prisma } from '@prisma/client';
 import { AdminNotifierService } from '../admin-notifier/admin-notifier.service';
 import { publicSiteUrl } from '../site-url';
-
-const DEXTER_DOWNLOAD_BASE =
-  'https://dexter-api.vitaldigitalmedia.net/api/external/download';
-const DEXTER_STOREFRONT_URL =
-  'https://dexter-api.vitaldigitalmedia.net/api/products/storefront/51fe5af0-266b-419e-8559-3f0febcd74c4';
+import { CatalogueService, isSellable } from './catalogue.service';
 
 export interface EbookPurchaseResult {
   success: true;
@@ -38,20 +34,13 @@ export interface EbookPurchaseResult {
   email: string;
 }
 
-interface DexterProductMeta {
-  id: string;
-  name: string;
-}
+/** Paystack took less than the item costs, so nothing is unlocked. */
+export class UnderpaidError extends BadRequestException {}
 
 @Injectable()
 export class EbookService {
   private readonly logger = new Logger(EbookService.name);
   private readonly paystackSecret: string;
-  private readonly dexterApiKey: string;
-  private productCache: {
-    fetchedAt: number;
-    items: DexterProductMeta[];
-  } | null = null;
 
   constructor(
     private prisma: PrismaService,
@@ -59,9 +48,9 @@ export class EbookService {
     private brevo: BrevoService,
     private paystack: PaystackService,
     private adminNotifier: AdminNotifierService,
+    private catalogue: CatalogueService,
   ) {
     this.paystackSecret = this.config.get<string>('PAYSTACK_SECRET_KEY')!;
-    this.dexterApiKey = this.config.get<string>('DEXTER_API_KEY')!;
   }
 
   private webUrl(): string {
@@ -83,7 +72,6 @@ export class EbookService {
     authUser?: { id: string; email: string } | null,
   ) {
     const productId = dto.productId;
-    const priceKes = dto.priceKes;
     const email = this.normalizeEmail(authUser?.email || dto.email || '');
     const userId = authUser?.id ?? null;
 
@@ -93,6 +81,9 @@ export class EbookService {
       );
     }
 
+    // The price comes from our catalogue, never from the browser.
+    const product = await this.catalogue.find(productId);
+
     if (userId) {
       const sub = await this.prisma.subscription.findUnique({
         where: { userId },
@@ -100,7 +91,7 @@ export class EbookService {
       if (
         sub &&
         sub.status === 'active' &&
-        tierGrantsAccess(sub.tier, productId)
+        tierGrantsAccess(sub.tier, product)
       ) {
         return {
           alreadyIncluded: true,
@@ -117,6 +108,16 @@ export class EbookService {
       productId,
     });
     if (existing) {
+      if (!userId) {
+        // Anyone can type an email address, so the download link goes to that inbox, never back to the browser.
+        void this.resendEbookEmail(existing.id);
+        return {
+          alreadyOwned: true,
+          productId: existing.productId,
+          message:
+            'That email already owns this. Check that inbox for the download link, or sign in with it to download.',
+        };
+      }
       if (userId && !existing.userId) {
         await this.prisma.ebookPurchase.update({
           where: { id: existing.id },
@@ -132,6 +133,11 @@ export class EbookService {
       };
     }
 
+    if (!product || !isSellable(product)) {
+      throw new NotFoundException('That ebook is not on sale.');
+    }
+    const priceKes = product.priceKes;
+
     const json = await this.paystack.initializeTransaction({
       email,
       amountKobo: priceKes * 100,
@@ -141,6 +147,7 @@ export class EbookService {
         userId,
         productId,
         price_kes: priceKes,
+        price_sig: this.catalogue.signPrice(productId, priceKes, email),
         email,
         name: dto.name || undefined,
         guest: !userId,
@@ -187,6 +194,9 @@ export class EbookService {
       priceKes,
       email,
       userId: userId || metaUserId,
+      paidKobo: Number(json.data?.amount ?? 0),
+      currency: json.data?.currency,
+      priceSig: meta.price_sig,
     });
   }
 
@@ -196,6 +206,9 @@ export class EbookService {
     productId: string;
     reference: string;
     priceKes: number;
+    paidKobo: number;
+    currency?: string;
+    priceSig?: string;
   }): Promise<EbookPurchaseResult | void> {
     if (!params.productId) {
       this.logger.error('Ebook webhook missing productId');
@@ -206,13 +219,13 @@ export class EbookService {
       this.logger.error('Ebook webhook missing email');
       return;
     }
-    return this.fulfillEbookPayment({
-      reference: params.reference,
-      productId: params.productId,
-      priceKes: params.priceKes ?? 0,
-      email,
-      userId: params.userId,
-    });
+    try {
+      return await this.fulfillEbookPayment({ ...params, email });
+    } catch (err) {
+      // Paystack would only retry the same short payment; the admin has been told.
+      if (err instanceof UnderpaidError) return;
+      throw err;
+    }
   }
 
   async fulfillEbookPayment(params: {
@@ -221,6 +234,9 @@ export class EbookService {
     priceKes: number;
     email: string;
     userId?: string | null;
+    paidKobo: number;
+    currency?: string;
+    priceSig?: string;
   }): Promise<EbookPurchaseResult> {
     const email = this.normalizeEmail(params.email);
     let userId = params.userId || null;
@@ -276,6 +292,8 @@ export class EbookService {
       };
     }
 
+    const amountKes = await this.assertPaidInFull({ ...params, email });
+
     const guestToken = this.newGuestToken();
     let purchase;
     try {
@@ -285,7 +303,7 @@ export class EbookService {
           email,
           productId: params.productId,
           reference: params.reference,
-          amountKes: params.priceKes ?? 0,
+          amountKes,
           guestToken,
         },
       });
@@ -386,18 +404,19 @@ export class EbookService {
       await this.claimPurchasesForEmail(userId, user.email);
     }
 
-    const [purchase, subscription] = await Promise.all([
+    const [purchase, subscription, product] = await Promise.all([
       this.prisma.ebookPurchase.findUnique({
         where: { userId_productId: { userId, productId } },
       }),
       this.prisma.subscription.findUnique({ where: { userId } }),
+      this.catalogue.find(productId),
     ]);
 
     const hasPurchase = !!purchase;
     const hasEligibleSub =
       !!subscription &&
       subscription.status === 'active' &&
-      tierGrantsAccess(subscription.tier, productId);
+      tierGrantsAccess(subscription.tier, product);
 
     if (!hasPurchase && !hasEligibleSub) {
       throw new HttpException(
@@ -412,7 +431,39 @@ export class EbookService {
       );
     }
 
-    return this.fetchDexterDownload(productId);
+    return this.catalogue.linkFor(productId);
+  }
+
+  /** The members-only text of an add-on lesson, for someone who has bought the add-on. */
+  async courseLesson(userId: string, lessonDocumentId: string) {
+    const lesson = await this.catalogue.courseLesson(lessonDocumentId);
+    if (!lesson?.courseDocumentId) throw new NotFoundException('That lesson could not be found.');
+    const product = await this.catalogue.findByCourse(lesson.courseDocumentId);
+    if (!product) throw new NotFoundException('That lesson is not part of an add-on.');
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (user) await this.claimPurchasesForEmail(userId, user.email);
+    const [purchase, subscription] = await Promise.all([
+      this.prisma.ebookPurchase.findUnique({
+        where: { userId_productId: { userId, productId: product.id } },
+      }),
+      this.prisma.subscription.findUnique({ where: { userId } }),
+    ]);
+    const bySubscription =
+      subscription?.status === 'active' && tierGrantsAccess(subscription.tier, product);
+    if (!purchase && !bySubscription) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.FORBIDDEN,
+          code: 'PURCHASE_REQUIRED',
+          message: 'Buy this course add-on to read the lesson.',
+          productId: product.id,
+          checkoutPath: checkoutPathFor(product.id),
+        },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    return { title: lesson.title, body: lesson.membersBody };
   }
 
   async getGuestAccessInfo(token: string) {
@@ -484,9 +535,9 @@ export class EbookService {
 
     const downloadCount = purchase.downloadCount + 1;
 
-    let file: Record<string, unknown>;
+    let file: object;
     try {
-      file = await this.fetchDexterDownload(purchase.productId);
+      file = await this.catalogue.linkFor(purchase.productId);
     } catch (err) {
       // The file never reached the buyer - give the slot back rather than
       // charging them a download for our own outage.
@@ -539,23 +590,31 @@ export class EbookService {
       await this.claimPurchasesForEmail(userId, user.email);
     }
 
-    const [purchases, subscription] = await Promise.all([
+    const [purchases, subscription, books] = await Promise.all([
       this.prisma.ebookPurchase.findMany({
         where: { userId },
         select: { productId: true, purchasedAt: true, guestToken: true },
       }),
       this.prisma.subscription.findUnique({ where: { userId } }),
+      this.catalogue.all(),
     ]);
 
     const tier = subscription?.tier ?? 'free';
     const isActive = subscription?.status === 'active';
-    const accessProducts = subscriberAccessProducts(tier, isActive);
+    const accessProducts = subscriberAccessProducts(tier, isActive, books);
+
+    // What this person can read, whether or not it is still on sale.
+    const owned = new Set([...purchases.map((p) => p.productId), ...accessProducts]);
+    const library = books
+      .filter((b) => owned.has(b.id))
+      .map((b) => ({ id: b.id, name: b.title, thumbnail: b.coverUrl, course_id: b.courseDocumentId }));
 
     return {
       purchases,
+      library,
       subscriptionTier: tier,
       subscriptionActive: isActive,
-      // null = all ebooks (premium), string[] = specific IDs (possibly empty)
+      // The IDs the subscription includes (possibly none).
       subscriberAccessProducts: accessProducts,
     };
   }
@@ -591,27 +650,40 @@ export class EbookService {
     return json;
   }
 
-  private async fetchDexterDownload(productId: string) {
-    if (!this.dexterApiKey) {
-      this.logger.error('DEXTER_API_KEY is not configured');
-      throw new InternalServerErrorException('Download not configured');
+  private async assertPaidInFull(params: {
+    reference: string;
+    productId: string;
+    priceKes: number;
+    email: string;
+    paidKobo: number;
+    currency?: string;
+    priceSig?: string;
+  }): Promise<number> {
+    const quoted = this.catalogue.isOurPrice(params.priceSig, params.productId, params.priceKes, params.email);
+    const required = quoted ? params.priceKes : (await this.catalogue.find(params.productId))?.priceKes;
+    const wrongCurrency = Boolean(params.currency) && params.currency !== 'KES';
+    if (!required || wrongCurrency || !(params.paidKobo >= required * 100)) {
+      const problem = !required
+        ? `no such ebook ${params.productId}`
+        : `paid ${params.currency ?? 'KES'} ${params.paidKobo / 100}, the price is KES ${required}`;
+      this.logger.error(`Ebook payment ${params.reference} refused: ${problem}`);
+      void this.adminNotifier.webhookFailed({
+        reference: params.reference,
+        event: 'ebook payment refused',
+        error: problem,
+      });
+      throw new UnderpaidError('This payment does not cover the price of the ebook. Please contact support.');
     }
+    return required;
+  }
 
-    const response = await fetch(
-      `${DEXTER_DOWNLOAD_BASE}/${encodeURIComponent(productId)}`,
-      { headers: { 'X-Access-Key': this.dexterApiKey } },
-    );
-
-    if (!response.ok) {
-      this.logger.error(
-        `Dexter API error: ${response.status} ${response.statusText}`,
-      );
-      throw new InternalServerErrorException(
-        'Failed to retrieve file from storage',
-      );
-    }
-
-    return response.json();
+  /** At most one repeat in ten minutes, so the form cannot be used to fill someone's inbox. */
+  private async resendEbookEmail(purchaseId: string): Promise<void> {
+    const due = await this.prisma.ebookPurchase.updateMany({
+      where: { id: purchaseId, OR: [{ emailedAt: null }, { emailedAt: { lt: new Date(Date.now() - 10 * 60 * 1000) } }] },
+      data: { emailedAt: null },
+    });
+    if (due.count > 0) await this.ensureEbookEmailed(purchaseId);
   }
 
   private async ensureEbookEmailed(purchaseId: string): Promise<void> {
@@ -620,7 +692,11 @@ export class EbookService {
     });
     if (!purchase || purchase.emailedAt) return;
     try {
-      await this.sendEbookEmail(purchase);
+      // Brevo's sender reports a refusal instead of throwing, so only a real send is recorded.
+      if (!(await this.sendEbookEmail(purchase))) {
+        this.logger.error(`Ebook email to ${purchase.email} was not sent (product ${purchase.productId})`);
+        return;
+      }
       await this.prisma.ebookPurchase.update({
         where: { id: purchase.id },
         data: { emailedAt: new Date() },
@@ -639,15 +715,15 @@ export class EbookService {
     productId: string;
     guestToken: string;
     userId: string | null;
-  }): Promise<void> {
-    const productName =
-      (await this.lookupProductName(purchase.productId)) ||
-      'your NSE Academy ebook';
+  }): Promise<boolean> {
+    const product = await this.catalogue.find(purchase.productId);
+    const productName = product?.title || 'your NSE Academy ebook';
+    const courseUrl = product?.courseDocumentId ? `${this.webUrl()}/dashboard/learn` : undefined;
     const accessUrl = `${this.webUrl()}/ebooks/access/${purchase.guestToken}`;
     const libraryUrl = `${this.webUrl()}/dashboard/downloads`;
     const registerUrl = `${this.webUrl()}/auth/register?redirectTo=${encodeURIComponent('/dashboard/downloads')}`;
 
-    await this.brevo.sendTransactional({
+    const result = await this.brevo.sendTransactional({
       to: { email: purchase.email },
       subject: `Your ebook is ready: ${productName}`,
       htmlContent: this.renderEbookEmailHtml({
@@ -656,6 +732,7 @@ export class EbookService {
         libraryUrl,
         registerUrl,
         hasAccount: Boolean(purchase.userId),
+        courseUrl,
       }),
       textContent: this.renderEbookEmailText({
         productName,
@@ -663,35 +740,11 @@ export class EbookService {
         libraryUrl,
         registerUrl,
         hasAccount: Boolean(purchase.userId),
+        courseUrl,
       }),
       tags: ['ebook-delivery', `product:${purchase.productId}`],
     });
-  }
-
-  private async lookupProductName(productId: string): Promise<string | null> {
-    const now = Date.now();
-    if (
-      !this.productCache ||
-      now - this.productCache.fetchedAt > 60 * 60 * 1000
-    ) {
-      try {
-        const res = await fetch(DEXTER_STOREFRONT_URL);
-        if (res.ok) {
-          const json = await res.json();
-          const items: DexterProductMeta[] = (json?.products ?? []).map(
-            (p: { id: string; name: string }) => ({ id: p.id, name: p.name }),
-          );
-          this.productCache = { fetchedAt: now, items };
-        }
-      } catch (err) {
-        this.logger.warn(
-          `Could not load Dexter storefront for email names: ${(err as Error).message}`,
-        );
-      }
-    }
-    return (
-      this.productCache?.items.find((p) => p.id === productId)?.name ?? null
-    );
+    return result?.sent !== false;
   }
 
   private renderEbookEmailHtml(opts: {
@@ -700,6 +753,7 @@ export class EbookService {
     libraryUrl: string;
     registerUrl: string;
     hasAccount: boolean;
+    courseUrl?: string;
   }): string {
     const accountLine = opts.hasAccount
       ? `Your account has unlimited downloads - grab it anytime from <a href="${opts.libraryUrl}" style="color:#047857;">your library</a>.`
@@ -709,6 +763,9 @@ export class EbookService {
       heading: 'Your ebook is ready',
       bodyHtml: [
         `Thanks for your purchase. Download <strong>${opts.productName}</strong> using the button below. This link is tied to your order and works for <strong>${MAX_GUEST_DOWNLOADS} downloads</strong> - keep this email so you can come back to it.`,
+        ...(opts.courseUrl
+          ? [`Your purchase includes the course. Sign in (or create a free account) with this email, then open <a href="${opts.courseUrl}" style="color:#047857;">Learn</a>.`]
+          : []),
       ],
       button: { label: 'Download the PDF', url: opts.accessUrl },
       footNoteHtml: accountLine,
@@ -722,6 +779,7 @@ export class EbookService {
     libraryUrl: string;
     registerUrl: string;
     hasAccount: boolean;
+    courseUrl?: string;
   }): string {
     const accountLine = opts.hasAccount
       ? `Your account has unlimited downloads - grab it anytime from your library: ${opts.libraryUrl}`
@@ -730,6 +788,9 @@ export class EbookService {
       heading: `Your ebook is ready: ${opts.productName}`,
       bodyText: [
         `This link is tied to your order and works for ${MAX_GUEST_DOWNLOADS} downloads - keep this email so you can come back to it.`,
+        ...(opts.courseUrl
+          ? [`Your purchase includes the course. Sign in (or create a free account) with this email, then open Learn: ${opts.courseUrl}`]
+          : []),
       ],
       button: { label: 'Download the PDF', url: opts.accessUrl },
       footNoteText: accountLine,

@@ -149,13 +149,20 @@ export default function EbookBuyPage() {
             <div className="bg-gray-50 rounded-2xl p-6 border border-gray-100">
               <h3 className="font-bold text-gray-900 mb-4">What&apos;s inside</h3>
               <ul className="space-y-3">
-                {[
-                  "Complete NSE investing framework",
-                  "Step-by-step stock analysis methodology",
-                  "Risk management strategies",
-                  "Real case studies from NSE-listed companies",
-                  "Downloadable PDF - read anytime, anywhere",
-                ].map((item) => (
+                {(product.course_id
+                  ? [
+                      "The full online course in NSE Academy",
+                      "The companion ebook to download",
+                      "One payment, no subscription needed",
+                    ]
+                  : [
+                      "Complete NSE investing framework",
+                      "Step-by-step stock analysis methodology",
+                      "Risk management strategies",
+                      "Real case studies from NSE-listed companies",
+                      "Downloadable PDF - read anytime, anywhere",
+                    ]
+                ).map((item) => (
                   <li
                     key={item}
                     className="flex items-start gap-2 text-sm text-gray-600"

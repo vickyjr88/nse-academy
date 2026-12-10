@@ -48,6 +48,7 @@ export default function CheckoutPanel({ product }: Props) {
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [subscriptionReady, setSubscriptionReady] = useState(false);
   const [durationLoading, setDurationLoading] = useState<BillingMonths | null>(null);
 
@@ -171,6 +172,7 @@ export default function CheckoutPanel({ product }: Props) {
 
     if (data?.alreadyIncluded || data?.alreadyOwned) {
       if (data.guestToken) saveGuestUnlock(product.id, data.guestToken);
+      else if (data.message) setNotice(data.message);
       await refreshStatus();
       return;
     }
@@ -348,6 +350,11 @@ export default function CheckoutPanel({ product }: Props) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {notice && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-xl text-sm font-medium" role="status">
+          {notice}
+        </div>
+      )}
       {!paidSubActive && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">
@@ -361,9 +368,13 @@ export default function CheckoutPanel({ product }: Props) {
             }}
             title="One-time purchase"
             price={`KSh ${product.price.toLocaleString("en-KE")}`}
-            detail="Keep the PDF forever. No account required."
+            detail={
+              product.course_id
+                ? "The course and the ebook, yours to keep. Use the same email to sign in and learn."
+                : "Keep the PDF forever. No account required."
+            }
           />
-          {isTradingGuide && (
+          {product.included_in?.includes("intermediary") && (
             <PayOption
               selected={payPath === "intermediary"}
               onSelect={() => {
@@ -377,6 +388,7 @@ export default function CheckoutPanel({ product }: Props) {
               badge="Best for this book"
             />
           )}
+          {product.included_in?.includes("premium") && (
           <PayOption
             selected={payPath === "premium"}
             onSelect={() => {
@@ -393,6 +405,7 @@ export default function CheckoutPanel({ product }: Props) {
             }
             badge="Best value"
           />
+          )}
         </div>
       )}
 

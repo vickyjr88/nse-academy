@@ -40,6 +40,8 @@ services:
       CMS_URL: http://cms:1337
       CMS_API_TOKEN: ${CMS_API_TOKEN:-}
       WEB_URL: ${WEB_URL:-http://localhost:3010}
+      # The API's public address, used in ebook download links.
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-https://api.nseacademy.co.ke}
       GA_PROPERTY_ID: ${GA_PROPERTY_ID:-}
       GA_CLIENT_EMAIL: ${GA_CLIENT_EMAIL:-}
       GA_PRIVATE_KEY: ${GA_PRIVATE_KEY:-}

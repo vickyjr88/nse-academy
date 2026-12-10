@@ -7,7 +7,7 @@ import { Badge, Card } from '../ui/primitives';
 export async function adminFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${NSE_API_URL}${path}`, {
     ...init,
-    headers: { 'x-admin-key': NSE_ADMIN_KEY, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) },
+    headers: { 'x-admin-key': NSE_ADMIN_KEY, ...(init.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) },
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

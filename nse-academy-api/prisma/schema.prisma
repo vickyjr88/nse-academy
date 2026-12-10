@@ -65,6 +65,36 @@ model User {
   mobileAppPromptSentAt DateTime? // Mobile app download prompt email
 }
 
+/// A book we sell from our own system. With `courseDocumentId` it is an add-on: buying it also opens that CMS course.
+model EbookProduct {
+  id                     String     @id @default(cuid())
+  title                  String
+  description            String     @default("")
+  priceKes               Int
+  compareAtPriceKes      Int?
+  coverUrl               String?
+  courseDocumentId       String?    @unique
+  includedInIntermediary Boolean    @default(false)
+  includedInPremium      Boolean    @default(false)
+  active                 Boolean    @default(false)
+  sortOrder              Int        @default(0)
+  /// Where the file is fetched from while we hold no copy of our own.
+  dexterProductId        String?
+  fileName               String?
+  fileType               String?
+  fileSize               Int?
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+  file                   EbookFile?
+}
+
+/// Kept apart from EbookProduct so listing the catalogue never loads the file bytes.
+model EbookFile {
+  productId String       @id
+  data      Bytes
+  product   EbookProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
 model EbookPurchase {
   id            String    @id @default(cuid())
   userId        String?

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import UpgradePrompt from "@/components/UpgradePrompt";
 import { useSubscription, type Tier } from "@/hooks/useSubscription";
+import { STOREFRONT_URL, apiUrl, getAccessToken, type DexterProduct, type EbookStatus } from "@/lib/ebook";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -31,6 +32,7 @@ interface StrapiCourse {
   title: string;
   description: string;
   investor_types: string[];
+  is_addon?: boolean;
   modules: StrapiModule[];
 }
 
@@ -286,6 +288,58 @@ function InvestorsGuideFreeCard({ course, tier }: { course: StrapiCourse; tier: 
 }
 
 // ---------------------------------------------------------------------------
+// Add-on courses: bought on their own, whatever the plan
+// ---------------------------------------------------------------------------
+
+function AddonCourseCard({ course, product, owned }: { course: StrapiCourse; product?: DexterProduct; owned: boolean }) {
+  const modules = (course.modules ?? []).sort((a, b) => a.order - b.order);
+  const totalLessons = modules.reduce((n, m) => n + (m.lessons?.length ?? 0), 0);
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
+      <div className="px-6 py-5 border-b border-gray-100">
+        <div className="flex items-start justify-between gap-3 mb-3">
+          <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-sky-100 text-sky-800">Add-on</span>
+          {owned && (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+              ✓ Unlocked
+            </span>
+          )}
+        </div>
+        <h2 className="text-lg font-bold text-gray-900">{course.title}</h2>
+        {course.description && <p className="text-sm text-gray-500 mt-1 line-clamp-2">{course.description}</p>}
+        <div className="flex gap-4 mt-3 text-xs text-gray-400">
+          <span>{modules.length} modules</span>
+          <span>{totalLessons} lessons</span>
+          <span>Includes the ebook</span>
+        </div>
+      </div>
+
+      {!owned && product && (
+        <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-gray-600">
+            One payment of <span className="font-semibold">KSh {product.price.toLocaleString("en-KE")}</span> for the course and the ebook.
+          </p>
+          <Link
+            href={`/ebooks/buy/${product.id}`}
+            className="inline-block bg-emerald-700 text-white text-sm font-bold px-5 py-2.5 rounded-xl hover:bg-emerald-800 transition-colors"
+          >
+            Buy this add-on →
+          </Link>
+        </div>
+      )}
+
+      <div className="px-6 py-4 space-y-3">
+        {!owned && <p className="text-xs text-gray-400">Open any lesson to read its preview.</p>}
+        {modules.map((mod) => (
+          <ModuleCard key={mod.id} mod={mod} courseId={course.id} locked={false} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
 
@@ -293,6 +347,24 @@ export default function LearnPage() {
   const { tier, loading: subLoading } = useSubscription();
   const [courses, setCourses] = useState<StrapiCourse[]>([]);
   const [coursesLoading, setCoursesLoading] = useState(true);
+  const [addons, setAddons] = useState<DexterProduct[]>([]);
+  const [ownedCourses, setOwnedCourses] = useState<string[]>([]);
+
+  useEffect(() => {
+    fetch(STOREFRONT_URL)
+      .then((r) => r.json())
+      .then((data) => setAddons(((data?.products ?? []) as DexterProduct[]).filter((p) => p.course_id)))
+      .catch(() => {});
+
+    const token = getAccessToken();
+    if (!token) return;
+    fetch(`${apiUrl()}/ebook/status`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: EbookStatus | null) => {
+        if (data?.library) setOwnedCourses(data.library.flatMap((b) => (b.course_id ? [b.course_id] : [])));
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const cmsUrl = process.env.NEXT_PUBLIC_CMS_URL ?? "http://localhost:1337";
@@ -301,7 +373,7 @@ export default function LearnPage() {
     // send here. CMS_API_TOKEN (server-only, used in lib/cms.ts) would never
     // reach this client component even if it were set.
     fetch(
-      `${cmsUrl}/api/courses?populate[modules][populate]=lessons&sort=createdAt:asc`,
+      `${cmsUrl}/api/courses?populate[modules][populate]=lessons&sort=createdAt:asc&addons=include`,
       { cache: "no-store" }
     )
       .then((r) => r.json())
@@ -350,6 +422,14 @@ export default function LearnPage() {
       ) : (
         <div className="space-y-8">
           {courses.map((course) => {
+            if (course.is_addon) {
+              // Shown to owners always, and to everyone else only while it is on sale.
+              const product = addons.find((p) => p.course_id === course.documentId);
+              const owned = ownedCourses.includes(course.documentId);
+              return product || owned ? (
+                <AddonCourseCard key={course.id} course={course} product={product} owned={owned} />
+              ) : null;
+            }
             const title = course.title.toLowerCase();
             if (title.includes("investor") && !title.includes("trading")) {
               return <InvestorsGuideFreeCard key={course.id} course={course} tier={tier} />;

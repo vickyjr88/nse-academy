@@ -11,6 +11,10 @@ export interface DexterProduct {
   is_digital: boolean;
   description: string;
   status: string;
+  /** Set when the product is an add-on: the CMS course it unlocks. */
+  course_id?: string | null;
+  /** The subscription plans that include it. */
+  included_in?: string[];
 }
 
 export interface DexterStorefrontResponse {
@@ -18,13 +22,12 @@ export interface DexterStorefrontResponse {
   total: number;
 }
 
-const STOREFRONT_URL =
-  "https://dexter-api.vitaldigitalmedia.net/api/products/storefront/51fe5af0-266b-419e-8559-3f0febcd74c4";
+const STOREFRONT_URL = `${process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || ""}/ebook/storefront`;
 
 export async function getDigitalProducts(): Promise<DexterProduct[]> {
   try {
     const res = await fetch(STOREFRONT_URL, {
-      next: { revalidate: 3600 },
+      next: { revalidate: 60 },
     });
     if (!res.ok) return [];
     const json: DexterStorefrontResponse = await res.json();

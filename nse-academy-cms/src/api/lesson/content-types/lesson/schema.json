@@ -11,6 +11,7 @@
   "attributes": {
     "title": { "type": "string", "required": true },
     "body_markdown": { "type": "richtext" },
+    "members_body": { "type": "richtext", "private": true },
     "duration_minutes": { "type": "integer", "default": 5 },
     "order": { "type": "integer", "default": 0 },
     "is_premium": { "type": "boolean", "default": true },

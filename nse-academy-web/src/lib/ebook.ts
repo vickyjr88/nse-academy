@@ -4,8 +4,7 @@ import { decodeJwtPayload, identifyUser, trackEvent } from "@/lib/analytics";
 export const TRADING_GUIDE_PRODUCT_ID =
   "4c379aa9-2035-47d8-b8fd-bacc860eea7c";
 
-export const STOREFRONT_URL =
-  "https://dexter-api.vitaldigitalmedia.net/api/products/storefront/51fe5af0-266b-419e-8559-3f0febcd74c4";
+export const STOREFRONT_URL = `${process.env.NEXT_PUBLIC_API_URL || ""}/ebook/storefront`;
 
 export interface DexterProduct {
   id: string;
@@ -18,6 +17,10 @@ export interface DexterProduct {
   category: string;
   is_digital: boolean;
   status: string;
+  /** Set when the product is an add-on: the CMS course it unlocks. */
+  course_id?: string | null;
+  /** The subscription plans that include it. */
+  included_in?: string[];
 }
 
 export interface EbookStatus {
@@ -26,6 +29,8 @@ export interface EbookStatus {
   subscriberAccessProducts: string[] | null;
   subscriptionTier: string;
   subscriptionActive?: boolean;
+  /** Everything this person can read, including books no longer on sale. */
+  library?: { id: string; name: string; thumbnail: string | null; course_id: string | null }[];
 }
 
 export function apiUrl(): string {

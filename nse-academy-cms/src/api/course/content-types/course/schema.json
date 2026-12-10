@@ -18,6 +18,7 @@
       "enum": ["free", "intermediary", "premium"],
       "default": "premium"
     },
+    "is_addon": { "type": "boolean", "default": false },
     "modules": {
       "type": "relation",
       "relation": "oneToMany",

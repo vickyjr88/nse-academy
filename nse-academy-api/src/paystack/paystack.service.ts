@@ -15,6 +15,8 @@ export interface PaystackVerifyResponse {
     reference: string;
     metadata?: any;
     customer?: { email?: string };
+    amount?: number;
+    currency?: string;
   };
 }
 

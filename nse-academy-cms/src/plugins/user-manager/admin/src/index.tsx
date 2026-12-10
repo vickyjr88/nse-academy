@@ -63,6 +63,7 @@ const ROUTES: Route[] = [
   { path: 'market/reports', page: () => import('./pages/MarketReportsAdmin'), name: 'MarketReportsAdmin' },
   { path: 'market/research', page: () => import('./pages/ResearchAdmin'), name: 'ResearchAdmin' },
   { path: 'market/models', page: () => import('./pages/ModelPortfoliosAdmin'), name: 'ModelPortfoliosAdmin' },
+  { path: 'market/ebooks', page: () => import('./pages/EbooksAdmin'), name: 'EbooksAdmin' },
   { path: 'market/dividends', page: () => import('./pages/CorporateActionsAdmin'), name: 'CorporateActionsAdmin' },
   { path: 'market/brokers', page: () => import('./pages/BrokersAdmin'), name: 'BrokersAdmin' },
 

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import LessonActions from "./LessonActions";
+import AddonLessonBody from "./AddonLessonBody";
+import { getDigitalProducts } from "@/lib/dexter";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +24,9 @@ interface StrapiLesson {
     order: number;
     course: {
       id: number;
+      documentId: string;
       title: string;
+      is_addon?: boolean;
     };
     lessons: Array<{ id: number; title: string; order?: number }>;
   };
@@ -141,6 +145,10 @@ export default async function LessonPage({
   }
 
   const moduleId = lesson.module?.id;
+  const isAddon = Boolean(lesson.module?.course?.is_addon);
+  const addon = isAddon
+    ? (await getDigitalProducts()).find((p) => p.course_id === lesson.module.course.documentId)
+    : undefined;
   const courseTitle = lesson.module?.course?.title ?? "Course";
   const moduleTitle = lesson.module?.title ?? "Module";
   const coursePage = `/dashboard/learn`;
@@ -192,7 +200,11 @@ export default async function LessonPage({
         {/* Lesson meta */}
         <div className="mb-6">
           <div className="flex flex-wrap items-center gap-3 mb-3">
-            {lesson.is_premium ? (
+            {isAddon ? (
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
+                Add-on
+              </span>
+            ) : lesson.is_premium ? (
               <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
                 Premium
               </span>
@@ -229,7 +241,14 @@ export default async function LessonPage({
 
         {/* Lesson body */}
         <article className="bg-white rounded-2xl border border-gray-200 shadow-sm px-8 py-8">
-          {lesson.body_markdown ? (
+          {isAddon ? (
+            <AddonLessonBody
+              lessonDocumentId={lesson.documentId}
+              preview={lesson.body_markdown ?? ""}
+              productId={addon?.id}
+              priceKes={addon?.price}
+            />
+          ) : lesson.body_markdown ? (
             <div className="prose prose-sm max-w-none text-gray-700 leading-relaxed whitespace-pre-wrap font-sans">
               {lesson.body_markdown}
             </div>
@@ -241,7 +260,7 @@ export default async function LessonPage({
         {/* Actions: Mark Complete + Prev/Next + Premium lock */}
         <LessonActions
           lessonId={lesson.id}
-          isPremium={lesson.is_premium}
+          isPremium={!isAddon && lesson.is_premium}
           prevHref={prevHref}
           nextHref={nextHref}
           prevLabel={

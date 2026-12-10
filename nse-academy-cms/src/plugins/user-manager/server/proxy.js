@@ -1,5 +1,7 @@
 'use strict';
 
+const fs = require('node:fs/promises');
+
 /**
  * The admin pages never hold the NSE API's admin key. They call this route on Strapi (which has already checked that the
  * caller is a signed-in Strapi admin) and Strapi adds the key and forwards the call. Before this, the key was compiled
@@ -19,6 +21,19 @@ function isAllowedPath(path) {
 
 // Headers that describe the upstream connection, not the content, and must not be copied onto Strapi's own response.
 const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'content-length', 'content-encoding', 'set-cookie']);
+
+/** Strapi has already unpacked an upload to temporary files, so it is packed again for the API. */
+async function toFormData(fields, files) {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields || {})) form.append(name, String(value));
+  for (const [name, entry] of files) {
+    for (const file of Array.isArray(entry) ? entry : [entry]) {
+      const data = await fs.readFile(file.filepath);
+      form.append(name, new Blob([data], { type: file.mimetype || 'application/octet-stream' }), file.originalFilename || 'upload');
+    }
+  }
+  return form;
+}
 
 module.exports = ({ strapi }) => ({
   async forward(ctx) {
@@ -40,7 +55,10 @@ module.exports = ({ strapi }) => ({
     const headers = { 'x-admin-key': key, 'x-admin-user': (ctx.state && ctx.state.user && ctx.state.user.email) || '' };
     let body;
     const parsed = ctx.request.body;
-    if (!['GET', 'HEAD'].includes(method) && parsed && Object.keys(parsed).length > 0) {
+    const files = Object.entries(ctx.request.files || {});
+    if (!['GET', 'HEAD'].includes(method) && files.length > 0) {
+      body = await toFormData(parsed, files);
+    } else if (!['GET', 'HEAD'].includes(method) && parsed && Object.keys(parsed).length > 0) {
       headers['content-type'] = 'application/json';
       body = JSON.stringify(parsed);
     }

@@ -7,7 +7,11 @@ import {
   UseGuards,
   Req,
   HttpCode,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { CatalogueService } from './catalogue.service';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
@@ -18,7 +22,44 @@ import { VerifyReferenceDto } from './dto/verify-reference.dto';
 @ApiTags('ebook')
 @Controller('ebook')
 export class EbookController {
-  constructor(private ebook: EbookService) {}
+  constructor(
+    private ebook: EbookService,
+    private catalogue: CatalogueService,
+  ) {}
+
+  @Get('storefront')
+  @ApiOperation({ summary: 'Ebooks and add-ons on sale' })
+  storefront() {
+    return this.catalogue.storefront();
+  }
+
+  @Get('file/:token')
+  @ApiOperation({ summary: 'The file behind a short-lived download link' })
+  async file(
+    @Param('token') token: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const file = await this.catalogue.readFile(token);
+    const ascii = file.fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
+    res.set({
+      'Content-Type': file.fileType,
+      'Content-Disposition': `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+      'Content-Length': String(file.data.length),
+      'Cache-Control': 'private, no-store',
+    });
+    return new StreamableFile(file.data);
+  }
+
+  @Get('course-lesson/:documentId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Members-only text of an add-on lesson' })
+  courseLesson(
+    @Req() req: { user: { id: string } },
+    @Param('documentId') documentId: string,
+  ) {
+    return this.ebook.courseLesson(req.user.id, documentId);
+  }
 
   @Get('status')
   @ApiBearerAuth()

@@ -63,6 +63,9 @@ const RULES: Rule[] = [
   { method: 'PUT', pattern: /^\/admin\/tags\/([^/]+)$/, build: (m, b) => d(`Renamed tag ${m[1]} to "${str(b?.name)}"`, 'tag', m[1]) },
   { method: 'DELETE', pattern: /^\/admin\/tags\/([^/]+)$/, build: (m) => d(`Deleted tag ${m[1]}`, 'tag', m[1]) },
   { method: 'POST', pattern: /^\/admin\/tags\/([^/]+)\/apply-by-email$/, build: (m, b) => d(`Applied tag ${m[1]} to ${Array.isArray(b?.emails) ? b.emails.length : '?'} email address(es)`, 'tag', m[1]) },
+  { method: 'POST', pattern: /^\/admin\/ebooks$/, build: (_m, b) => d(`Added the ebook "${b?.title ?? ''}"`, 'ebook', null) },
+  { method: 'PUT', pattern: /^\/admin\/ebooks\/([^/]+)$/, build: (m, b) => d(`Changed an ebook${b?.priceKes ? ` (price KES ${b.priceKes})` : ''}${typeof b?.active === 'boolean' ? (b.active ? ', on sale' : ', off sale') : ''}`, 'ebook', m[1]) },
+  { method: 'POST', pattern: /^\/admin\/ebooks\/([^/]+)\/(file|import-dexter)$/, build: (m) => d(m[2] === 'file' ? 'Uploaded an ebook file' : 'Copied an ebook file from Dexter', 'ebook', m[1]) },
   { method: 'POST', pattern: /^\/admin\/tags\/([^/]+)\/(apply|remove)$/, build: (m, b) => d(`${m[2] === 'apply' ? 'Applied' : 'Removed'} tag ${m[1]} ${m[2] === 'apply' ? 'to' : 'from'} ${Array.isArray(b?.userIds) ? b.userIds.length : '?'} member(s)`, 'tag', m[1]) },
 ];
 

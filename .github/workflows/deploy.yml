@@ -13,7 +13,7 @@ jobs:
   deploy:
     name: SSH deploy and health check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
 
     steps:
       - name: Deploy on server over SSH
@@ -23,7 +23,7 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
-          command_timeout: 25m
+          command_timeout: 40m
           script_stop: true
           script: |
             set -euo pipefail
@@ -33,17 +33,19 @@ jobs:
             git fetch --prune origin
             git reset --hard origin/main
 
-            echo "==> Bringing stack down"
-            docker compose down
-
+            # The running containers keep serving the site while the new images build. They are not stopped first:
+            # a build takes about ten minutes, and if it fails the old site simply stays up.
+            # One image at a time, because the server is also running the live site and other apps.
             echo "==> Building images"
-            if ! docker compose build --pull; then
+            build() { docker compose build --pull api && docker compose build --pull cms && docker compose build --pull web; }
+            if ! build; then
               echo "==> Build failed, clearing BuildKit cache and retrying once"
               docker builder prune -af
-              docker compose build --pull
+              build
             fi
 
-            echo "==> Starting stack"
+            # Replaces only the containers whose image or settings changed, so the gap is a restart, not a rebuild.
+            echo "==> Starting the new containers"
             docker compose up -d
 
             echo "==> Pruning dangling images"

@@ -35,6 +35,12 @@ function parseArrayField(field: any): string[] | null {
   return null;
 }
 
+/** Strapi 5 gives an uploaded picture as a plain object; Strapi 4 nested it under data.attributes. */
+function mapCover(media: any): Article["cover_image"] {
+  const file = media?.data?.attributes ?? media;
+  return file?.url ? { url: file.url, alternativeText: file.alternativeText || null } : null;
+}
+
 function mapArticle(raw: any): Article {
   const a = raw.attributes ?? raw;
   return {
@@ -50,9 +56,7 @@ function mapArticle(raw: any): Article {
     investor_types: parseArrayField(a.investor_types),
     is_premium: a.is_premium ?? false,
     og_image_url: a.og_image_url ?? null,
-    cover_image: a.cover_image?.data?.attributes
-      ? { url: a.cover_image.data.attributes.url, alternativeText: a.cover_image.data.attributes.alternativeText }
-      : null,
+    cover_image: mapCover(a.cover_image),
     publishedAt: a.publishedAt ?? a.createdAt,
     createdAt: a.createdAt,
     updatedAt: a.updatedAt ?? a.publishedAt ?? a.createdAt,

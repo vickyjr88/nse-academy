@@ -467,6 +467,8 @@ export interface ApiArticleArticle extends Struct.CollectionTypeSchema {
         'Stock Deep Dive',
         'IPO Watch',
         'Investor Education',
+        'Forex',
+        'Crypto',
       ]
     > &
       Schema.Attribute.DefaultTo<'NSE News'>;
@@ -487,6 +489,7 @@ export interface ApiArticleArticle extends Struct.CollectionTypeSchema {
     og_image_url: Schema.Attribute.String;
     publishedAt: Schema.Attribute.DateTime;
     read_time_minutes: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<5>;
+    scheduled_publish_at: Schema.Attribute.DateTime;
     slug: Schema.Attribute.UID<'title'> & Schema.Attribute.Required;
     sponsor_cta: Schema.Attribute.String;
     sponsor_logo_url: Schema.Attribute.String;

@@ -88,6 +88,15 @@ export default async function TopicHub({ slug }: { slug: TopicSlug }) {
               {articles.map((a) => (
                 <article key={a.id} className="group border border-gray-100 rounded-2xl p-6 hover:border-emerald-200 hover:shadow-md transition-all">
                   <Link href={`/blog/${a.slug}`} className="flex flex-col h-full">
+                    {a.cover_image && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={a.cover_image.url.startsWith("http") ? a.cover_image.url : `${process.env.NEXT_PUBLIC_CMS_URL}${a.cover_image.url}`}
+                        alt={a.cover_image.alternativeText ?? a.title}
+                        loading="lazy"
+                        className="w-full aspect-[1200/630] object-cover rounded-xl mb-4 bg-gray-100"
+                      />
+                    )}
                     <h3 className="font-bold text-gray-900 text-lg leading-snug mb-2 group-hover:text-emerald-700 transition-colors">{a.title}</h3>
                     {a.excerpt && <p className="text-sm text-gray-500 mb-4 flex-1">{a.excerpt}</p>}
                     <p className="text-xs text-gray-400">

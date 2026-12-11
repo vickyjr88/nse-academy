@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { adminFetch, LTextInput, LTextarea } from '../_ops';
 import { Badge, Card, CardHead, EmptyState, Row, Stack } from '../../ui/primitives';
 import { usePalette } from '../../ui/theme';
+import { PostImages } from './PostImages';
 import { CheckRow, ConfirmButton, FieldLabel, PlatformMark, tabButtonLabel, todayNairobi } from './bits';
 import type { Account, Notify, PlatformInfo } from './types';
 
@@ -92,7 +93,7 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
   // Custom post
   const [postPick, setPostPick] = useState<string[]>([]);
   const [content, setContent] = useState('');
-  const [images, setImages] = useState('');
+  const [mediaUrls, setMediaUrls] = useState<string[]>([]);
   const [postResults, setPostResults] = useState<Result[]>([]);
 
   // Start with every active account ticked, but only once, so a later untick sticks.
@@ -106,7 +107,6 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
 
   const info = (id: string) => platforms.find((x) => x.id === id);
   const chosen = active.filter((a) => postPick.includes(a.id));
-  const mediaUrls = images.split(/[\s,]+/).filter(Boolean);
   const limit = chosen.length ? Math.min(...chosen.map((a) => info(a.platform)?.textLimit ?? 280)) : 280;
   const needImage = chosen.filter((a) => info(a.platform)?.needsMedia && mediaUrls.length === 0);
   const tooLong = content.length > limit;
@@ -153,7 +153,7 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
     const ok = rows.filter((r) => r.status === 'posted').length;
     if (ok === rows.length) {
       setContent('');
-      setImages('');
+      setMediaUrls([]);
     }
     notify(`${ok} of ${rows.length} posted.`, ok === 0);
     reload();
@@ -194,7 +194,7 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
       </Card>
 
       <Card>
-        <CardHead title="Write a post" hint="Your own text to any connected accounts. Image links must be public. Instagram and TikTok cannot post without an image." />
+        <CardHead title="Write a post" hint="Your own text to any connected accounts. Pictures from the media library are public, as the platforms require. Instagram and TikTok cannot post without one." />
         <Stack $gap={14}>
           <AccountPicker accounts={active} platforms={platforms} selected={postPick} onChange={setPostPick} />
           <div>
@@ -207,10 +207,10 @@ export function Compose({ accounts, platforms, reload, notify }: { accounts: Acc
             />
             {tooLong ? <div style={{ fontSize: 12, color: p.danger, marginTop: 4 }}>Too long for {chosen.filter((a) => (info(a.platform)?.textLimit ?? 0) === limit).map((a) => info(a.platform)?.label).join(', ')}: the limit is {limit} characters.</div> : null}
           </div>
-          <LTextarea label="Image links (optional, one per line)" name="mediaUrls" rows={3} placeholder="https://…" value={images} onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setImages(e.target.value)} />
+          <PostImages urls={mediaUrls} onChange={setMediaUrls} notify={notify} />
           {needImage.length > 0 && (
             <div style={{ fontSize: 13, color: p.warning }}>
-              {needImage.map((a) => info(a.platform)?.label).join(' and ')} need{needImage.length === 1 ? 's' : ''} an image. Add a link, or untick {needImage.length === 1 ? 'it' : 'them'}.
+              {needImage.map((a) => info(a.platform)?.label).join(' and ')} need{needImage.length === 1 ? 's' : ''} an image. Add a picture, or untick {needImage.length === 1 ? 'it' : 'them'}.
             </div>
           )}
           <Row $gap={10}>

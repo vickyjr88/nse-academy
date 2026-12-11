@@ -184,7 +184,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
         <main>
           {/* Cover image */}
           {article.cover_image && (
-            <div className="w-full max-h-[480px] overflow-hidden bg-gray-100">
+            <div className="max-w-4xl mx-auto sm:px-6 sm:pt-8">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={
@@ -193,7 +193,9 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
                     : `${process.env.NEXT_PUBLIC_CMS_URL}${article.cover_image.url}`
                 }
                 alt={article.cover_image.alternativeText ?? article.title}
-                className="w-full object-cover"
+                width={1200}
+                height={630}
+                className="w-full h-auto aspect-[1200/630] object-cover sm:rounded-3xl bg-gray-100"
               />
             </div>
           )}

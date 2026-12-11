@@ -26,6 +26,11 @@ const ROUTES: Route[] = [
   { path: 'overview', page: () => import('./pages/Overview'), name: 'OverviewPage' },
   { path: 'overview/audience', page: () => import('./pages/AnalyticsAdmin'), name: 'AnalyticsAdmin' },
 
+  { path: 'content', page: () => import('./pages/content/ArticlesList'), name: 'ArticlesList' },
+  { path: 'content/new', page: () => import('./pages/content/ArticleEditor'), name: 'ArticleEditor' },
+  { path: 'content/articles/:documentId', page: () => import('./pages/content/ArticleEditor'), name: 'ArticleEditor' },
+  { path: 'content/media', page: () => import('./pages/content/MediaLibrary'), name: 'MediaLibrary' },
+
   { path: 'members', page: () => import('./pages/UsersList'), name: 'UsersList' },
   { path: 'members/:id', page: () => import('./pages/UserDetail'), name: 'UserDetail' },
   { path: 'members/:id/portfolio', page: () => import('./pages/UserPortfolio'), name: 'UserPortfolio' },

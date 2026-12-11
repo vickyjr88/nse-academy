@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { PresentationChart, User, PriceTag, Mail, TrendUp, Cog } from '@strapi/icons';
+import { Pencil, PresentationChart, User, PriceTag, Mail, TrendUp, Cog } from '@strapi/icons';
 
 /** Where the plugin's pages live inside the Strapi admin. */
 export const BASE = '/plugins/user-manager';
@@ -31,6 +31,15 @@ export const SECTIONS: Section[] = [
     tabs: [
       { id: 'overview', label: 'Overview', path: 'overview' },
       { id: 'audience', label: 'Audience & traffic', path: 'overview/audience' },
+    ],
+  },
+  {
+    id: 'content',
+    label: 'Blog',
+    icon: Pencil,
+    tabs: [
+      { id: 'articles', label: 'Articles', path: 'content' },
+      { id: 'media', label: 'Media library', path: 'content/media' },
     ],
   },
   {

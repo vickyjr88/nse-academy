@@ -80,8 +80,9 @@ export default function MobileNav({
 
           {/* Drawer */}
           <div
-            className={`fixed top-0 right-0 h-[100dvh] w-full max-w-sm bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 xl:hidden ${
-              open ? "translate-x-0" : "translate-x-full"
+            className={`fixed top-0 right-0 h-[100dvh] w-full max-w-sm bg-white z-50 flex flex-col transition-transform duration-300 xl:hidden ${
+              // The shadow only while open: closed, it would reach back over the right edge of the page.
+              open ? "translate-x-0 shadow-2xl" : "translate-x-full"
             }`}
           >
             <div className="h-16 flex items-center justify-between px-6 border-b border-gray-100">

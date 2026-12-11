@@ -36,3 +36,10 @@ export async function getDigitalProducts(): Promise<DexterProduct[]> {
     return [];
   }
 }
+
+/** The book to feature: the Complete Investor's Guide while it is on sale, otherwise the first one. */
+export function pickHeadlineEbook(ebooks: DexterProduct[]): DexterProduct | null {
+  if (ebooks.length === 0) return null;
+  const guide = ebooks.find((b) => /complete\s+investor/i.test(b.name));
+  return guide ?? ebooks[0];
+}

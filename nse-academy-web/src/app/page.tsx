@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { getLeadMagnet } from "@/lib/cms";
-import { getDigitalProducts, type DexterProduct } from "@/lib/dexter";
+import { getDigitalProducts, pickHeadlineEbook } from "@/lib/dexter";
 import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
 import { TrackedAnchor, TrackedLink } from "@/components/TrackedLink";
@@ -90,12 +90,6 @@ const proofPoints = [
 
 const LEAD_CAPTURE_ENABLED =
   process.env.NEXT_PUBLIC_LEAD_CAPTURE_ENABLED === "true";
-
-function pickHeadlineEbook(ebooks: DexterProduct[]): DexterProduct | null {
-  if (ebooks.length === 0) return null;
-  const guide = ebooks.find((b) => /complete\s+investor/i.test(b.name));
-  return guide ?? ebooks[0];
-}
 
 export default async function LandingPage() {
   const [ebooks, leadMagnet] = await Promise.all([

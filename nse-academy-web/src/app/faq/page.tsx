@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     url: `${SITE_URL}/faq`,
     siteName: "NSE Academy",
   },
-  twitter: { card: "summary", title: "NSE Academy FAQ", description: "Answers to all your questions about NSE Academy." },
+  twitter: { card: "summary_large_image", title: "NSE Academy FAQ", description: "Answers to all your questions about NSE Academy." },
   alternates: { canonical: `${SITE_URL}/faq` },
 };
 

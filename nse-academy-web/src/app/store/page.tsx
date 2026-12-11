@@ -137,7 +137,7 @@ export default async function StorePage() {
         {/* Why our guides? */}
         <div className="mt-32 grid grid-cols-1 md:grid-cols-3 gap-12">
           {[
-            { icon: "🎓", title: "Expert Curated", text: "Written by NSE veterans with decades of experience in Kenyan capital markets." },
+            { icon: "🎓", title: "Written for Kenyans", text: "Plain-language guides built around Kenyan markets, rules and shillings." },
             { icon: "📱", title: "Mobile Ready", text: "Downloadable PDF format that reads beautifully on any device - phone, tablet, or laptop." },
             { icon: "♻️", title: "Free Updates", text: "Buy once and get free lifetime updates as market regulations and data change." }
           ].map(f => (

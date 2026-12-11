@@ -10,7 +10,7 @@ import { TrackedLink } from "@/components/TrackedLink";
 import { getArticleBySlug, getAllArticleSlugs, getArticles } from "@/lib/cms";
 import { getDigitalProducts } from "@/lib/dexter";
 import { SITE_URL, abs, breadcrumbJsonLd, faqJsonLd, jsonLdString } from "@/lib/seo";
-import { topicForCategory } from "@/lib/topics";
+import { TOPICS, topicForCategory } from "@/lib/topics";
 import { faqFromMarkdown } from "@/lib/faq-section";
 
 // ---------------------------------------------------------------------------
@@ -383,6 +383,13 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
                   </TrackedLink>
                 )}
               </aside>
+            )}
+
+            {article.category === TOPICS.stocks.category && (
+              <p className="mt-10 text-sm text-gray-600">
+                New to shares? Start with{" "}
+                <Link href="/stocks" className="text-emerald-700 font-semibold hover:underline">how to buy shares in Kenya</Link>.
+              </p>
             )}
 
             {/* End-of-article paid CTA */}

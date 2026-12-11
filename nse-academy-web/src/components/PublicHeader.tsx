@@ -10,6 +10,7 @@ interface Props {
 
 const DEFAULT_LINKS = [
   { label: "Blog", href: "/blog" },
+  { label: "Stocks", href: "/stocks" },
   { label: "Forex", href: "/forex" },
   { label: "Crypto", href: "/crypto" },
   { label: "Companies", href: "/companies" },

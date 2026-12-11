@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,6 +12,7 @@ export interface NavLink {
 
 const PUBLIC_LINKS: NavLink[] = [
   { label: "Blog", href: "/blog" },
+  { label: "Stocks", href: "/stocks" },
   { label: "Forex", href: "/forex" },
   { label: "Crypto", href: "/crypto" },
   { label: "Companies", href: "/companies" },
@@ -40,6 +42,8 @@ export default function MobileNav({
 }: Props) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  // False while rendering on the server, true in the browser, where document.body exists to hold the drawer.
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
 
   useEffect(() => { setOpen(false); }, [pathname]);
 
@@ -62,52 +66,59 @@ export default function MobileNav({
         <span className={`block h-0.5 w-6 bg-gray-700 transition-transform duration-200 ${open ? "-translate-y-2 -rotate-45" : ""}`} />
       </button>
 
-      {/* Backdrop */}
-      {open && (
-        <div
-          className="fixed inset-0 bg-black/40 z-40 xl:hidden"
-          onClick={() => setOpen(false)}
-        />
+      {/* Both live on <body>: inside the header, whose blur makes it the box that "fixed" is measured from, the closed
+          drawer widened the page on phones and the backdrop covered only the header. */}
+      {mounted && createPortal(
+        <>
+          {/* Backdrop */}
+          {open && (
+            <div
+              className="fixed inset-0 bg-black/40 z-40 xl:hidden"
+              onClick={() => setOpen(false)}
+            />
+          )}
+
+          {/* Drawer */}
+          <div
+            className={`fixed top-0 right-0 h-[100dvh] w-full max-w-sm bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 xl:hidden ${
+              open ? "translate-x-0" : "translate-x-full"
+            }`}
+          >
+            <div className="h-16 flex items-center justify-between px-6 border-b border-gray-100">
+              <span className="font-bold text-emerald-700 text-lg">NSE Academy</span>
+              <button
+                onClick={() => setOpen(false)}
+                className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
+                aria-label="Close menu"
+              >
+                ×
+              </button>
+            </div>
+
+            <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto bg-white">
+              {links.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="block px-4 py-3 rounded-lg text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium transition-colors"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+
+            <div className="p-4 border-t border-gray-100 bg-white">
+              <Link
+                href={cta.href}
+                className="block text-center bg-emerald-700 text-white px-4 py-3 rounded-lg hover:bg-emerald-800 transition-colors font-medium"
+              >
+                {cta.label}
+              </Link>
+            </div>
+          </div>
+        </>,
+        document.body,
       )}
-
-      {/* Drawer */}
-      <div
-        className={`fixed top-0 right-0 h-[100dvh] w-full max-w-sm bg-white z-50 shadow-2xl flex flex-col transition-transform duration-300 xl:hidden ${
-          open ? "translate-x-0" : "translate-x-full"
-        }`}
-      >
-        <div className="h-16 flex items-center justify-between px-6 border-b border-gray-100">
-          <span className="font-bold text-emerald-700 text-lg">NSE Academy</span>
-          <button
-            onClick={() => setOpen(false)}
-            className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
-            aria-label="Close menu"
-          >
-            ×
-          </button>
-        </div>
-
-        <nav className="flex-1 px-4 py-6 space-y-1 overflow-y-auto bg-white">
-          {links.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              className="block px-4 py-3 rounded-lg text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 font-medium transition-colors"
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="p-4 border-t border-gray-100 bg-white">
-          <Link
-            href={cta.href}
-            className="block text-center bg-emerald-700 text-white px-4 py-3 rounded-lg hover:bg-emerald-800 transition-colors font-medium"
-          >
-            {cta.label}
-          </Link>
-        </div>
-      </div>
     </>
   );
 }

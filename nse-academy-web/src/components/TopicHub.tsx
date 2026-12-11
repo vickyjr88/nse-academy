@@ -24,7 +24,7 @@ const date = (iso: string) =>
 
 export default async function TopicHub({ slug }: { slug: TopicSlug }) {
   const t = TOPICS[slug];
-  const other = TOPICS[slug === "forex" ? "crypto" : "forex"];
+  const others = Object.values(TOPICS).filter((o) => o.slug !== slug);
   const [{ articles }, ebooks] = await Promise.all([getArticles({ category: t.category, limit: 100 }), getDigitalProducts()]);
   const guide = ebooks.find((b) => t.ebookMatch.test(b.name)) ?? null;
 
@@ -80,7 +80,7 @@ export default async function TopicHub({ slug }: { slug: TopicSlug }) {
         </section>
 
         <section className="mt-16">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">{t.category} guides and articles</h2>
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">{t.guidesHeading}</h2>
           {articles.length === 0 ? (
             <p className="text-gray-500">The first articles are on their way.</p>
           ) : (
@@ -108,6 +108,20 @@ export default async function TopicHub({ slug }: { slug: TopicSlug }) {
             </div>
           )}
         </section>
+
+        {t.tools && (
+          <section className="mt-16">
+            <h2 className="text-2xl font-bold text-gray-900 mb-6">Tools for NSE investors</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {t.tools.map((tool) => (
+                <Link key={tool.href} href={tool.href} className="group rounded-2xl border border-gray-200 p-5 hover:border-emerald-300 hover:shadow-md transition-all">
+                  <h3 className="font-bold text-gray-900 mb-1 group-hover:text-emerald-700">{tool.title}</h3>
+                  <p className="text-sm text-gray-500">{tool.text}</p>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
 
         {guide && (
           <aside className="mt-16 bg-gradient-to-br from-emerald-700 to-emerald-900 rounded-3xl p-8 text-white flex flex-col sm:flex-row items-center gap-6">
@@ -138,9 +152,14 @@ export default async function TopicHub({ slug }: { slug: TopicSlug }) {
         </section>
 
         <p className="mt-16 text-sm text-gray-500 border-t border-gray-100 pt-6 max-w-3xl">
-          This is education, not investment, legal or tax advice. Trading and crypto can lose some or all of your money, and the
-          rules change. Check the official source before you act. See also{" "}
-          <Link href={`/${other.slug}`} className="text-emerald-700 hover:underline">{other.heading}</Link> and{" "}
+          This is education, not investment, legal or tax advice. Investing and trading can lose some or all of your money, and
+          the rules change. Check the official source before you act. See also{" "}
+          {others.map((o) => (
+            <span key={o.slug}>
+              <Link href={`/${o.slug}`} className="text-emerald-700 hover:underline">{o.heading}</Link>,{" "}
+            </span>
+          ))}
+          and{" "}
           <Link href="/blog" className="text-emerald-700 hover:underline">the NSE Academy blog</Link>.
         </p>
       </main>

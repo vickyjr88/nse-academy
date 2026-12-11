@@ -360,11 +360,11 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* The forex and crypto hubs */}
+      {/* The stocks, forex and crypto hubs */}
       <section className="py-16 border-b border-gray-100">
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <h2 className="text-2xl sm:text-3xl font-bold text-center text-gray-900 mb-8">Forex and crypto, explained for Kenyans</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <h2 className="text-2xl sm:text-3xl font-bold text-center text-gray-900 mb-8">Shares, forex and crypto, explained for Kenyans</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             {Object.values(TOPICS).map((t) => (
               <Link key={t.slug} href={`/${t.slug}`} className="group rounded-2xl border border-gray-200 p-6 hover:border-emerald-300 hover:shadow-md transition-all">
                 <h3 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-emerald-700">{t.heading}</h3>

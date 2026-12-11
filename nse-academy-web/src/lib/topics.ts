@@ -1,10 +1,10 @@
-// The Forex and Crypto content hubs. Every legal or licensing statement here carries its source, and the page says when
+// The Stocks, Forex and Crypto content hubs. Every legal or licensing statement here carries its source, and the page says when
 // it was checked. When a fact changes, change it here and move CHECKED_ON.
 
 export const CHECKED_ON = "2026-12-11";
 export const CHECKED_ON_LABEL = "11 December 2026";
 
-export type TopicSlug = "forex" | "crypto";
+export type TopicSlug = "stocks" | "forex" | "crypto";
 
 export interface Source {
   label: string;
@@ -13,8 +13,14 @@ export interface Source {
 
 export interface Topic {
   slug: TopicSlug;
-  /** The blog category, exactly as the CMS spells it. */
-  category: "Forex" | "Crypto";
+  /** The blog category the hub lists, exactly as the CMS spells it. */
+  category: "Investor Education" | "Forex" | "Crypto";
+  /** True when the whole category belongs to this hub, so its articles and category filter point back here.
+   *  Investor Education also carries the NSE course and plan offers, so the stocks hub only lists it. */
+  ownsCategory: boolean;
+  guidesHeading: string;
+  /** Pages on this site that help with the same job. */
+  tools?: { title: string; href: string; text: string }[];
   metaTitle: string;
   metaDescription: string;
   heading: string;
@@ -45,10 +51,78 @@ const KRA_EXCISE: Source = {
   url: "https://www.kra.go.ke/news-center/public-notices/2236-kutoza-ushuru-wa-bidhaa-kwenye-huduma-za-bidhaa-zinazoweza-kutozwa-ushuru-ulioanzishwa-na-sheria-ya-fedha.%2C-2025",
 };
 
+const NSE_RULES: Source = {
+  label: "NSE Trading Rules for Equity Securities",
+  url: "https://www.nse.co.ke/wp-content/uploads/NSE-Equity-Trading-Rules-Amended-Jul-2025.pdf",
+};
+const NSE_HOURS: Source = {
+  label: "NSE press release on trading hours, 17 November 2026",
+  url: "https://www.nse.co.ke/wp-content/uploads/PRESS-RELEASE-NSE-ADVANCES-BOLD-GLOBAL-EXCHANGE-AMBITION-AS-CMA-APPROVES-EXTENDED-TRADING-HOURS-.pdf",
+};
+const LICENSING_REGS: Source = {
+  label: "Capital Markets (Licensing Requirements) Regulations, 2025, Kenya Law",
+  url: "https://new.kenyalaw.org/akn/ke/act/ln/2025/197/eng@2025-12-11",
+};
+const INCOME_TAX: Source = { label: "Income Tax Act, Kenya Law", url: "https://new.kenyalaw.org/akn/ke/act/1973/16" };
+
 export const TOPICS: Record<TopicSlug, Topic> = {
+  stocks: {
+    slug: "stocks",
+    category: "Investor Education",
+    ownsCategory: false,
+    guidesHeading: "Stock investing and trading guides",
+    metaTitle: "How to Buy Shares in Kenya: NSE Investing and Trading | NSE Academy",
+    metaDescription:
+      "How to buy and sell shares on the Nairobi Securities Exchange: CDS account, brokers, fees, trading hours, price limits and tax, with official sources.",
+    heading: "Shares and the NSE",
+    question: "How do I buy shares in Kenya?",
+    answer:
+      "Open a CDS account through a CMA-licensed stockbroker or investment bank, then give them an order saying which share, how many and at what price. The Nairobi Securities Exchange matches it with a seller, and the trade settles within three working days.",
+    facts: [
+      { text: "Orders reach the exchange through a licensed stockbroker or investment bank. Check the name on the CMA directory before you send money.", source: CMA_REGISTER },
+      { text: "On a trade of up to KSh 100,000 the total fee is capped at 2.10% of the value, paid when you buy and again when you sell.", source: LICENSING_REGS },
+      { text: "Continuous trading starts at 9.31 am, Monday to Friday except public holidays. The close moves from 3.00 pm to 4.00 pm on 4 January 2027.", source: NSE_HOURS },
+      { text: "On a normal day a share cannot trade more than 10% above or below the previous session's average price, or 5% on the Recovery Board.", source: NSE_RULES },
+      { text: "A resident's dividend has 5% withholding tax taken off, which is the final tax. Gains on shares sold on the NSE are not charged capital gains tax.", source: INCOME_TAX },
+    ],
+    faqs: [
+      {
+        q: "How far must a share rise before I make money?",
+        a: "At the 2.10% maximum fee on both the purchase and the sale, a share has to rise about 4.3% before you break even.",
+      },
+      {
+        q: "Can I buy and sell the same share on one day?",
+        a: "Yes. Day trading on the Nairobi Securities Exchange was approved in 2021. Fees on both trades and the daily price limit make it hard to profit.",
+      },
+      {
+        q: "What is the difference between investing and trading in shares?",
+        a: "An investor holds for years and is paid through dividends and long-term growth. A trader buys to sell again soon, and is paid only if the price moves far enough to cover the costs.",
+      },
+      {
+        q: "How do I check whether a stockbroker is licensed in Kenya?",
+        a: "Search the company's registered name on the CMA licensee directory at licensees.cma.or.ke, typing the address yourself.",
+      },
+      {
+        q: "Is this investment advice?",
+        a: "No. These guides are education. They do not tell you which share to buy or sell, and share prices can fall.",
+      },
+    ],
+    tools: [
+      { title: "Listed companies", href: "/companies", text: "What each NSE company does, its sector and dividends." },
+      { title: "Daily market report", href: "/market-report", text: "Gainers, losers and value traded after each session." },
+      { title: "Dividend calendar", href: "/dividends", text: "When registers close and when dividends are paid." },
+      { title: "Compare broker fees", href: "/brokers-compare", text: "Fees across licensed Kenyan stockbrokers." },
+      { title: "Calculators", href: "/calculators", text: "Fees, dividend yield, growth and income targets." },
+      { title: "Investor profiler", href: "/investor-profiler", text: "A free 10-question quiz on how you invest." },
+      { title: "Stock Advisor", href: "/dashboard/stocks", text: "For Premium members: shares matched to your profile." },
+    ],
+    ebookMatch: /complete\s+investor/i,
+  },
   forex: {
     slug: "forex",
     category: "Forex",
+    ownsCategory: true,
+    guidesHeading: "Forex guides and articles",
     metaTitle: "Forex Trading in Kenya: Rules, Brokers and Risk | NSE Academy",
     metaDescription:
       "Is forex trading legal in Kenya, which brokers are licensed and how much can you lose? Plain answers with official sources, plus guides for beginners.",
@@ -89,6 +163,8 @@ export const TOPICS: Record<TopicSlug, Topic> = {
   crypto: {
     slug: "crypto",
     category: "Crypto",
+    ownsCategory: true,
+    guidesHeading: "Crypto guides and articles",
     metaTitle: "Crypto in Kenya: Law, Tax and Safety Explained | NSE Academy",
     metaDescription:
       "Is crypto legal in Kenya, who needs a licence, what is taxed and how do scams work? Plain answers with official sources, plus guides for beginners.",
@@ -126,4 +202,4 @@ export const TOPICS: Record<TopicSlug, Topic> = {
 };
 
 export const topicForCategory = (category: string): Topic | null =>
-  Object.values(TOPICS).find((t) => t.category === category) ?? null;
+  Object.values(TOPICS).find((t) => t.ownsCategory && t.category === category) ?? null;

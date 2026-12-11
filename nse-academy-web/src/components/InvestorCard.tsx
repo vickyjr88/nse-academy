@@ -112,7 +112,7 @@ export default function InvestorCard({ type, riskScore, horizonYears, capitalRan
           Start Learning →
         </Link>
         <Link
-          href="/stocks"
+          href="/dashboard/stocks"
           className="flex-1 text-center border border-emerald-700 text-emerald-700 text-sm font-semibold py-2.5 rounded-xl hover:bg-emerald-50 transition-colors"
         >
           See your stock picks →

@@ -18,6 +18,7 @@ export default function PublicFooter() {
         </span>
         <div className="flex flex-wrap justify-center gap-x-6 gap-y-2">
           <Link href="/blog" className="hover:text-gray-600 transition-colors">Blog</Link>
+          <Link href="/stocks" className="hover:text-gray-600 transition-colors">Stocks</Link>
           <Link href="/forex" className="hover:text-gray-600 transition-colors">Forex</Link>
           <Link href="/crypto" className="hover:text-gray-600 transition-colors">Crypto</Link>
           <Link href="/companies" className="hover:text-gray-600 transition-colors">Companies</Link>

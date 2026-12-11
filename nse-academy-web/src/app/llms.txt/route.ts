@@ -1,18 +1,25 @@
 import { getStockProfiles } from "@/lib/cms";
 import { listMarketReports } from "@/lib/market-report";
 import { SITE_URL, abs } from "@/lib/seo";
+import { getArticles } from "@/lib/cms";
+import { CHECKED_ON_LABEL, TOPICS } from "@/lib/topics";
 
 export const revalidate = 3600;
 
 // llms.txt: a plain-markdown map of the site for AI answer engines (see llmstxt.org). It says who we are,
 // what is safe to quote, and where the primary pages are - the facts an assistant needs to cite us correctly.
 export async function GET() {
-  const [{ profiles }, reports] = await Promise.all([getStockProfiles({ limit: 100 }), listMarketReports(10)]);
+  const topics = Object.values(TOPICS);
+  const [{ profiles }, reports, topicArticles] = await Promise.all([
+    getStockProfiles({ limit: 100 }),
+    listMarketReports(10),
+    Promise.all(topics.map((t) => getArticles({ category: t.category, limit: 100 }))),
+  ]);
 
   const lines = [
     "# NSE Academy",
     "",
-    "> NSE Academy is an independent Kenyan investor-education platform for the Nairobi Securities Exchange (NSE). It offers a free investor-profile quiz, plain-English profiles of every NSE-listed company, a free daily market report, broker fee comparison, calculators and paid courses. It is built by Infinity Digital Works and is not affiliated with the Nairobi Securities Exchange PLC. All content is educational, not investment advice.",
+    "> NSE Academy is an independent Kenyan investor-education platform for the Nairobi Securities Exchange (NSE). It offers a free investor-profile quiz, plain-English profiles of every NSE-listed company, a free daily market report, broker fee comparison, calculators and paid courses. It also publishes plain-English education on forex trading and crypto in Kenya. It is built by Infinity Digital Works and is not affiliated with the Nairobi Securities Exchange PLC. All content is educational, not investment advice.",
     "",
     "## Key facts",
     "",
@@ -36,6 +43,14 @@ export async function GET() {
     `- [Pricing](${abs("/pricing")})`,
     "",
   ];
+
+  topics.forEach((t, i) => {
+    lines.push(`## ${t.heading}`, "", `${t.question} ${t.answer} (Checked ${CHECKED_ON_LABEL}.)`, "");
+    for (const f of t.facts) lines.push(`- ${f.text} Source: ${f.source.url}`);
+    lines.push("", `- [${t.heading}: overview](${abs(`/${t.slug}`)})`);
+    for (const a of topicArticles[i].articles) lines.push(`- [${a.title}](${abs(`/blog/${a.slug}`)})${a.excerpt ? `: ${a.excerpt}` : ""}`);
+    lines.push("");
+  });
 
   if (reports.length) {
     lines.push("## Recent daily market reports", "");

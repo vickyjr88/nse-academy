@@ -15,9 +15,10 @@
     "body": { "type": "richtext", "required": true },
     "category": {
       "type": "enumeration",
-      "enum": ["NSE News", "Weekly Roundup", "Daily Update", "Market Analysis", "Stock Deep Dive", "IPO Watch", "Investor Education"],
+      "enum": ["NSE News", "Weekly Roundup", "Daily Update", "Market Analysis", "Stock Deep Dive", "IPO Watch", "Investor Education", "Forex", "Crypto"],
       "default": "NSE News"
     },
+    "scheduled_publish_at": { "type": "datetime", "required": false },
     "author_name": { "type": "string", "default": "NSE Academy" },
     "read_time_minutes": { "type": "integer", "default": 5 },
     "tags": { "type": "string" },

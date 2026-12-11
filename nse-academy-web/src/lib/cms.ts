@@ -21,6 +21,7 @@ export interface Article {
   cover_image: { url: string; alternativeText: string | null } | null;
   publishedAt: string;
   createdAt: string;
+  updatedAt: string;
   is_sponsored: boolean;
   sponsor_name: string | null;
   sponsor_logo_url: string | null;
@@ -54,6 +55,7 @@ function mapArticle(raw: any): Article {
       : null,
     publishedAt: a.publishedAt ?? a.createdAt,
     createdAt: a.createdAt,
+    updatedAt: a.updatedAt ?? a.publishedAt ?? a.createdAt,
     is_sponsored: a.is_sponsored ?? false,
     sponsor_name: a.sponsor_name ?? null,
     sponsor_logo_url: a.sponsor_logo_url ?? null,
@@ -119,16 +121,24 @@ export async function getArticleBySlug(slug: string): Promise<Article | null> {
   }
 }
 
+/** Every published article with the fields asked for. The CMS returns at most 100 rows a request, so this pages through. */
+async function allArticleRows(fields: string[]): Promise<any[]> {
+  const rows: any[] = [];
+  for (let page = 1; page <= 50; page++) {
+    const qs = new URLSearchParams({ "pagination[page]": String(page), "pagination[pageSize]": "100", "sort[0]": "publishedAt:desc" });
+    fields.forEach((f, i) => qs.set(`fields[${i}]`, f));
+    const res = await fetch(`${CMS_URL}/api/articles?${qs}`, { headers, next: { revalidate: 3600 } });
+    if (!res.ok) break;
+    const json = await res.json();
+    rows.push(...(json.data ?? []).map((a: any) => a.attributes ?? a));
+    if (page >= (json.meta?.pagination?.pageCount ?? 1)) break;
+  }
+  return rows;
+}
+
 export async function getAllArticleSlugs(): Promise<string[]> {
   try {
-    const res = await fetch(`${CMS_URL}/api/articles?fields[0]=slug&pagination[limit]=200`, {
-      headers,
-      next: { revalidate: 3600 },
-    });
-
-    if (!res.ok) return [];
-    const json = await res.json();
-    return (json.data ?? []).map((a: any) => a.attributes?.slug ?? a.slug).filter(Boolean);
+    return (await allArticleRows(["slug"])).map((a) => a.slug).filter(Boolean);
   } catch (error) {
     console.warn("CMS Fetch (getAllArticleSlugs) failed:", error);
     return [];
@@ -138,18 +148,9 @@ export async function getAllArticleSlugs(): Promise<string[]> {
 /** Slug plus last-edit time, for the sitemap's lastmod. */
 export async function getAllArticleEntries(): Promise<{ slug: string; updatedAt: string | null }[]> {
   try {
-    const res = await fetch(`${CMS_URL}/api/articles?fields[0]=slug&fields[1]=updatedAt&fields[2]=publishedAt&pagination[limit]=200`, {
-      headers,
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) return [];
-    const json = await res.json();
-    return (json.data ?? [])
-      .map((a: any) => {
-        const x = a.attributes ?? a;
-        return { slug: x.slug as string, updatedAt: (x.updatedAt ?? x.publishedAt ?? null) as string | null };
-      })
-      .filter((a: { slug: string }) => a.slug);
+    return (await allArticleRows(["slug", "updatedAt", "publishedAt"]))
+      .map((x) => ({ slug: x.slug as string, updatedAt: (x.updatedAt ?? x.publishedAt ?? null) as string | null }))
+      .filter((a) => a.slug);
   } catch (error) {
     console.warn("CMS Fetch (getAllArticleEntries) failed:", error);
     return [];
@@ -231,6 +232,8 @@ export const CATEGORIES = [
   "Stock Deep Dive",
   "IPO Watch",
   "Investor Education",
+  "Forex",
+  "Crypto",
 ] as const;
 
 export type Category = typeof CATEGORIES[number];

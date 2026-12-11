@@ -9,6 +9,7 @@ import AndroidAppLink from "@/components/AndroidAppLink";
 import LeadMagnetForm from "@/components/LeadMagnetForm";
 import JsonLd from "@/components/JsonLd";
 import { organizationJsonLd, websiteJsonLd, SITE_URL } from "@/lib/seo";
+import { TOPICS } from "@/lib/topics";
 
 export const revalidate = 300;
 
@@ -356,6 +357,22 @@ export default async function LandingPage() {
               </Link>
             </p>
           )}
+        </div>
+      </section>
+
+      {/* The forex and crypto hubs */}
+      <section className="py-16 border-b border-gray-100">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6">
+          <h2 className="text-2xl sm:text-3xl font-bold text-center text-gray-900 mb-8">Forex and crypto, explained for Kenyans</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            {Object.values(TOPICS).map((t) => (
+              <Link key={t.slug} href={`/${t.slug}`} className="group rounded-2xl border border-gray-200 p-6 hover:border-emerald-300 hover:shadow-md transition-all">
+                <h3 className="text-xl font-bold text-gray-900 mb-2 group-hover:text-emerald-700">{t.heading}</h3>
+                <p className="text-sm text-gray-500 mb-4">{t.question} {t.answer}</p>
+                <span className="text-sm font-semibold text-emerald-700">Read the guides →</span>
+              </Link>
+            ))}
+          </div>
         </div>
       </section>
 

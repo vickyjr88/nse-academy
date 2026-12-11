@@ -10,6 +10,8 @@ interface Props {
 
 const DEFAULT_LINKS = [
   { label: "Blog", href: "/blog" },
+  { label: "Forex", href: "/forex" },
+  { label: "Crypto", href: "/crypto" },
   { label: "Companies", href: "/companies" },
   { label: "Market Report", href: "/market-report" },
   { label: "Heatmap", href: "/heatmap" },
@@ -36,8 +38,8 @@ export default function PublicHeader({
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden md:flex items-center gap-6 text-sm text-gray-600">
-          {links.map((link) => (
+        <nav className="hidden xl:flex items-center gap-4 whitespace-nowrap text-sm text-gray-600">
+          {links.filter((link) => link.href !== "/contact").map((link) => (
             <Link key={link.href} href={link.href} className="hover:text-gray-900 transition-colors">
               {link.label}
             </Link>
@@ -48,7 +50,7 @@ export default function PublicHeader({
         <div className="flex items-center gap-2">
           <Link
             href={cta.href}
-            className="hidden md:inline-flex text-sm bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors"
+            className="hidden xl:inline-flex whitespace-nowrap text-sm bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors"
           >
             {cta.label}
           </Link>

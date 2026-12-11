@@ -9,7 +9,9 @@ import ShareArticle from "@/components/ShareArticle";
 import { TrackedLink } from "@/components/TrackedLink";
 import { getArticleBySlug, getAllArticleSlugs, getArticles } from "@/lib/cms";
 import { getDigitalProducts } from "@/lib/dexter";
-import { SITE_URL } from "@/lib/seo";
+import { SITE_URL, abs, breadcrumbJsonLd, faqJsonLd, jsonLdString } from "@/lib/seo";
+import { topicForCategory } from "@/lib/topics";
+import { faqFromMarkdown } from "@/lib/faq-section";
 
 // ---------------------------------------------------------------------------
 // Static generation
@@ -54,6 +56,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       type: "article",
       siteName: "NSE Academy",
       publishedTime: article.publishedAt,
+      modifiedTime: article.updatedAt,
       authors: [article.author_name],
       tags: article.tags ?? [article.category],
       images: ogImage ? [{ url: ogImage, width: 1200, height: 630, alt: article.title }] : [],
@@ -85,16 +88,18 @@ function ArticleJsonLd({ article }: { article: Awaited<ReturnType<typeof getArti
     description: article.excerpt ?? article.body.slice(0, 160).replace(/[#*\n]/g, " ").trim(),
     url: `${siteUrl}/blog/${article.slug}`,
     datePublished: article.publishedAt,
-    dateModified: article.publishedAt,
-    author: {
-      "@type": "Person",
-      name: article.author_name,
-    },
+    dateModified: article.updatedAt,
+    inLanguage: "en-KE",
+    isAccessibleForFree: true,
+    author:
+      article.author_name === "NSE Academy"
+        ? { "@type": "Organization", name: "NSE Academy", url: siteUrl }
+        : { "@type": "Person", name: article.author_name },
     publisher: {
       "@type": "Organization",
       name: "NSE Academy",
       url: siteUrl,
-      logo: { "@type": "ImageObject", url: `${siteUrl}/logo.png` },
+      logo: { "@type": "ImageObject", url: abs("/icon.png") },
     },
     mainEntityOfPage: { "@type": "WebPage", "@id": `${siteUrl}/blog/${article.slug}` },
     keywords: article.tags?.join(", ") ?? article.category,
@@ -106,12 +111,19 @@ function ArticleJsonLd({ article }: { article: Awaited<ReturnType<typeof getArti
     }),
   };
 
-  return (
-    <script
-      type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-    />
-  );
+  const topic = topicForCategory(article.category);
+  const faqs = faqFromMarkdown(article.body);
+  const graph = [
+    jsonLd,
+    breadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      topic ? { name: topic.heading, path: `/${topic.slug}` } : { name: "Blog", path: "/blog" },
+      { name: article.title, path: `/blog/${article.slug}` },
+    ]),
+    ...(faqs.length ? [faqJsonLd(faqs)] : []),
+  ];
+
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(graph) }} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -126,6 +138,8 @@ const CATEGORY_COLORS: Record<string, string> = {
   "Stock Deep Dive": "bg-teal-50 text-teal-700",
   "IPO Watch": "bg-orange-50 text-orange-700",
   "Investor Education": "bg-indigo-50 text-indigo-700",
+  Forex: "bg-sky-50 text-sky-700",
+  Crypto: "bg-rose-50 text-rose-700",
 };
 
 function formatDate(iso: string) {
@@ -142,17 +156,17 @@ function formatDate(iso: string) {
 
 export default async function ArticlePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [article, { articles: related }, ebooks] = await Promise.all([
-    getArticleBySlug(slug),
-    getArticles({ limit: 3 }),
-    getDigitalProducts(),
-  ]);
+  const [article, ebooks] = await Promise.all([getArticleBySlug(slug), getDigitalProducts()]);
 
   if (!article) notFound();
 
+  // Forex and crypto articles link to their own hub, related posts and guide; the NSE offers do not belong on them.
+  const topic = topicForCategory(article.category);
+  const { articles: related } = await getArticles({ category: topic?.category, limit: 4 });
   const relatedArticles = related.filter((a) => a.slug !== article.slug).slice(0, 3);
-  const featuredEbook =
-    ebooks.find((b) => /complete\s+investor/i.test(b.name)) ?? ebooks[0] ?? null;
+  const featuredEbook = topic
+    ? ebooks.find((b) => topic.ebookMatch.test(b.name)) ?? null
+    : ebooks.find((b) => /complete\s+investor/i.test(b.name)) ?? ebooks[0] ?? null;
 
   const siteUrl = SITE_URL;
   const shareUrl = `${siteUrl}/blog/${article.slug}`;
@@ -190,7 +204,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             <nav className="flex items-center gap-2 text-sm text-gray-400 mb-8" aria-label="breadcrumb">
               <Link href="/" className="hover:text-gray-600">Home</Link>
               <span>/</span>
-              <Link href="/blog" className="hover:text-gray-600">Blog</Link>
+              <Link href={topic ? `/${topic.slug}` : "/blog"} className="hover:text-gray-600">{topic ? topic.heading : "Blog"}</Link>
               <span>/</span>
               <span className="text-gray-600 truncate max-w-xs">{article.title}</span>
             </nav>
@@ -284,7 +298,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             </div>
 
             {/* Mid-content paid CTA */}
-            {!article.is_sponsored && featuredEbook && (
+            {!article.is_sponsored && !topic && featuredEbook && (
               <aside className="my-12 bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-100 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center gap-6">
                 {featuredEbook.thumbnail && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -349,7 +363,28 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
               </div>
             )}
 
+            {/* Forex and crypto: one plain offer of the matching guide */}
+            {topic && (
+              <aside className="mt-12 bg-emerald-50 border border-emerald-100 rounded-3xl p-6 sm:p-8">
+                <h2 className="text-xl font-bold text-gray-900 mb-2">Learn it properly before you risk money</h2>
+                <p className="text-sm text-gray-600 mb-4">
+                  Start with the <Link href={`/${topic.slug}`} className="text-emerald-700 font-semibold hover:underline">{topic.heading}</Link> overview. This article is education, not investment advice.
+                </p>
+                {featuredEbook && (
+                  <TrackedLink
+                    href={`/ebooks/buy/${featuredEbook.id}`}
+                    event="blog_footer_ebook_cta_clicked"
+                    eventProps={{ article_slug: article.slug, article_category: article.category, productId: featuredEbook.id }}
+                    className="inline-block bg-emerald-700 text-white font-bold px-5 py-3 rounded-xl hover:bg-emerald-800 transition-colors text-sm"
+                  >
+                    Get the {topic.category.toLowerCase()} guide, KSh {featuredEbook.price.toLocaleString("en-KE")}
+                  </TrackedLink>
+                )}
+              </aside>
+            )}
+
             {/* End-of-article paid CTA */}
+            {!topic && (
             <div className="mt-12 bg-gradient-to-br from-emerald-700 to-emerald-900 rounded-3xl p-8 sm:p-10 text-center text-white shadow-xl">
               <p className="text-xs font-bold uppercase tracking-widest text-emerald-200 mb-3">
                 Stop reading. Start investing.
@@ -415,10 +450,12 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
               </p>
             </div>
 
+            )}
+
             {/* Back to blog */}
             <div className="mt-10 pt-8 border-t border-gray-100">
-              <Link href="/blog" className="text-sm text-emerald-700 hover:underline">
-                ← Back to Blog
+              <Link href={topic ? `/${topic.slug}` : "/blog"} className="text-sm text-emerald-700 hover:underline">
+                ← Back to {topic ? topic.heading : "Blog"}
               </Link>
             </div>
           </div>
@@ -427,7 +464,7 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
           {relatedArticles.length > 0 && (
             <section className="border-t border-gray-100 bg-gray-50 py-12">
               <div className="max-w-6xl mx-auto px-4 sm:px-6">
-                <h2 className="text-xl font-bold text-gray-900 mb-8">More from NSE Academy</h2>
+                <h2 className="text-xl font-bold text-gray-900 mb-8">{topic ? `More on ${topic.category.toLowerCase()}` : "More from NSE Academy"}</h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {relatedArticles.map((a) => (
                     <article key={a.id} className="group bg-white rounded-2xl p-6 border border-gray-100 hover:border-emerald-200 transition-colors flex flex-col">

@@ -14,6 +14,8 @@ const categories = [
   { label: "Stock Deep Dive", bg: "#f0fdfa", color: "#0f766e" },
   { label: "IPO Watch", bg: "#fff7ed", color: "#c2410c" },
   { label: "Investor Education", bg: "#eef2ff", color: "#4338ca" },
+  { label: "Forex", bg: "#f0f9ff", color: "#0369a1" },
+  { label: "Crypto", bg: "#fff1f2", color: "#be123c" },
 ];
 
 export default function Image() {

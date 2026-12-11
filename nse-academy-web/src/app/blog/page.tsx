@@ -5,6 +5,7 @@ import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
 import ShareArticle from "@/components/ShareArticle";
 import { SITE_URL } from "@/lib/seo";
+import { topicForCategory } from "@/lib/topics";
 
 // ---------------------------------------------------------------------------
 // SEO
@@ -45,6 +46,8 @@ const CATEGORY_COLORS: Record<string, string> = {
   "Stock Deep Dive": "bg-teal-50 text-teal-700",
   "IPO Watch": "bg-orange-50 text-orange-700",
   "Investor Education": "bg-indigo-50 text-indigo-700",
+  Forex: "bg-sky-50 text-sky-700",
+  Crypto: "bg-rose-50 text-rose-700",
 };
 
 function formatDate(iso: string) {
@@ -105,7 +108,7 @@ export default async function BlogPage({
           {CATEGORIES.map((cat) => (
             <Link
               key={cat}
-              href={`/blog?category=${encodeURIComponent(cat)}`}
+              href={topicForCategory(cat) ? `/${topicForCategory(cat)!.slug}` : `/blog?category=${encodeURIComponent(cat)}`}
               className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
                 category === cat
                   ? "bg-emerald-700 text-white"
@@ -183,7 +186,9 @@ export default async function BlogPage({
                        article.category === "Stock Deep Dive" ? "🔍" :
                        article.category === "Market Analysis" ? "📈" :
                        article.category === "IPO Watch" ? "🚀" :
-                       article.category === "Investor Education" ? "🎓" : "📋"}
+                       article.category === "Investor Education" ? "🎓" :
+                       article.category === "Forex" ? "💱" :
+                       article.category === "Crypto" ? "🪙" : "📋"}
                     </div>
                   )}
 

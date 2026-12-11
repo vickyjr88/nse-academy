@@ -15,7 +15,7 @@ String? absoluteCmsUrl(String? path) {
   return '${AppConfig.cmsBase}$path';
 }
 
-/// The seven real article categories (as in the CMS).
+/// The article categories (as in the CMS).
 const articleCategories = <String>[
   'Daily Update',
   'NSE News',
@@ -24,6 +24,8 @@ const articleCategories = <String>[
   'Stock Deep Dive',
   'IPO Watch',
   'Investor Education',
+  'Forex',
+  'Crypto',
 ];
 
 class Article {

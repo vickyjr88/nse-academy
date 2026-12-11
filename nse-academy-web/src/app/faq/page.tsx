@@ -237,7 +237,7 @@ Total: approximately 1.8–2.4% of the trade value. Use our Broker Fee Estimator
     items: [
       {
         q: "What does the NSE Academy blog cover?",
-        a: "The blog publishes content across 7 categories: NSE News (breaking market news), Daily Update (daily market snapshot), Weekly Roundup (weekly performance summary), Market Analysis (in-depth sector and stock analysis), Stock Deep Dive (single-company deep dives), IPO Watch (upcoming and recent IPOs), and Investor Education (educational long-reads).",
+        a: "The blog publishes content across 9 categories: NSE News (breaking market news), Daily Update (daily market snapshot), Weekly Roundup (weekly performance summary), Market Analysis (in-depth sector and stock analysis), Stock Deep Dive (single-company deep dives), IPO Watch (upcoming and recent IPOs), Investor Education (educational long-reads), Forex (trading rules, risk and safety in Kenya) and Crypto (law, tax and safety in Kenya).",
       },
       {
         q: "Is the blog content free?",

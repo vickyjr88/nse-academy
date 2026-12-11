@@ -1,0 +1,142 @@
+import Link from "next/link";
+import type { Metadata } from "next";
+import PublicHeader from "@/components/PublicHeader";
+import PublicFooter from "@/components/PublicFooter";
+import { getArticles } from "@/lib/cms";
+import { getDigitalProducts } from "@/lib/dexter";
+import { CHECKED_ON, CHECKED_ON_LABEL, TOPICS, type TopicSlug } from "@/lib/topics";
+import { SITE_NAME, SITE_URL, abs, breadcrumbJsonLd, faqJsonLd, jsonLdString } from "@/lib/seo";
+
+export function topicMetadata(slug: TopicSlug): Metadata {
+  const t = TOPICS[slug];
+  const url = `${SITE_URL}/${t.slug}`;
+  return {
+    title: t.metaTitle,
+    description: t.metaDescription,
+    alternates: { canonical: url, types: { "application/rss+xml": "/blog/rss.xml" } },
+    openGraph: { title: t.metaTitle, description: t.metaDescription, url, type: "website", siteName: SITE_NAME },
+    twitter: { card: "summary_large_image", title: t.metaTitle, description: t.metaDescription },
+  };
+}
+
+const date = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" });
+
+export default async function TopicHub({ slug }: { slug: TopicSlug }) {
+  const t = TOPICS[slug];
+  const other = TOPICS[slug === "forex" ? "crypto" : "forex"];
+  const [{ articles }, ebooks] = await Promise.all([getArticles({ category: t.category, limit: 100 }), getDigitalProducts()]);
+  const guide = ebooks.find((b) => t.ebookMatch.test(b.name)) ?? null;
+
+  const jsonLd = [
+    breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: t.heading, path: `/${t.slug}` }]),
+    faqJsonLd([{ q: t.question, a: t.answer }, ...t.faqs]),
+    {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: t.heading,
+      url: abs(`/${t.slug}`),
+      description: t.metaDescription,
+      inLanguage: "en-KE",
+      dateModified: articles[0]?.publishedAt ?? CHECKED_ON,
+      isPartOf: { "@id": `${SITE_URL}/#website` },
+      mainEntity: {
+        "@type": "ItemList",
+        itemListElement: articles.map((a, i) => ({ "@type": "ListItem", position: i + 1, name: a.title, url: abs(`/blog/${a.slug}`) })),
+      },
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-white">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(jsonLd) }} />
+      <PublicHeader />
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
+        <nav className="flex items-center gap-2 text-sm text-gray-400 mb-8" aria-label="breadcrumb">
+          <Link href="/" className="hover:text-gray-600">Home</Link>
+          <span>/</span>
+          <span className="text-gray-600">{t.heading}</span>
+        </nav>
+
+        <header className="max-w-3xl">
+          <h1 className="text-4xl font-bold text-gray-900 mb-8">{t.heading}</h1>
+          <h2 className="text-xl font-bold text-gray-900 mb-2">{t.question}</h2>
+          <p className="text-lg text-gray-600 leading-relaxed">{t.answer}</p>
+        </header>
+
+        <section aria-label="Key facts" className="mt-10 bg-emerald-50 border border-emerald-100 rounded-3xl p-6 sm:p-8">
+          <h2 className="text-lg font-bold text-gray-900 mb-4">Key facts, checked {CHECKED_ON_LABEL}</h2>
+          <ul className="space-y-4">
+            {t.facts.map((f) => (
+              <li key={f.text} className="text-gray-700">
+                <p>{f.text}</p>
+                <a href={f.source.url} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 hover:underline">
+                  Source: {f.source.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="mt-16">
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">{t.category} guides and articles</h2>
+          {articles.length === 0 ? (
+            <p className="text-gray-500">The first articles are on their way.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {articles.map((a) => (
+                <article key={a.id} className="group border border-gray-100 rounded-2xl p-6 hover:border-emerald-200 hover:shadow-md transition-all">
+                  <Link href={`/blog/${a.slug}`} className="flex flex-col h-full">
+                    <h3 className="font-bold text-gray-900 text-lg leading-snug mb-2 group-hover:text-emerald-700 transition-colors">{a.title}</h3>
+                    {a.excerpt && <p className="text-sm text-gray-500 mb-4 flex-1">{a.excerpt}</p>}
+                    <p className="text-xs text-gray-400">
+                      <time dateTime={a.publishedAt}>{date(a.publishedAt)}</time> · {a.read_time_minutes} min read
+                    </p>
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {guide && (
+          <aside className="mt-16 bg-gradient-to-br from-emerald-700 to-emerald-900 rounded-3xl p-8 text-white flex flex-col sm:flex-row items-center gap-6">
+            {guide.thumbnail && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={guide.thumbnail} alt={guide.name} className="w-40 rounded-xl shrink-0" />
+            )}
+            <div className="flex-1 text-center sm:text-left">
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-200 mb-2">The full guide</p>
+              <h2 className="text-xl font-bold mb-4">{guide.name}</h2>
+              <Link href={`/ebooks/buy/${guide.id}`} className="inline-block bg-white text-emerald-800 font-bold px-6 py-3 rounded-xl hover:bg-emerald-50 transition-colors text-sm">
+                Get it for KSh {guide.price.toLocaleString("en-KE")}
+              </Link>
+            </div>
+          </aside>
+        )}
+
+        <section className="mt-16 max-w-3xl">
+          <h2 className="text-2xl font-bold text-gray-900 mb-6">Frequently asked questions</h2>
+          <div className="space-y-6">
+            {t.faqs.map((f) => (
+              <div key={f.q}>
+                <h3 className="font-bold text-gray-900 mb-1">{f.q}</h3>
+                <p className="text-gray-600">{f.a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <p className="mt-16 text-sm text-gray-500 border-t border-gray-100 pt-6 max-w-3xl">
+          This is education, not investment, legal or tax advice. Trading and crypto can lose some or all of your money, and the
+          rules change. Check the official source before you act. See also{" "}
+          <Link href={`/${other.slug}`} className="text-emerald-700 hover:underline">{other.heading}</Link> and{" "}
+          <Link href="/blog" className="text-emerald-700 hover:underline">the NSE Academy blog</Link>.
+        </p>
+      </main>
+
+      <PublicFooter />
+    </div>
+  );
+}

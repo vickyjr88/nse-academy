@@ -13,6 +13,8 @@ IconData iconForCategory(String category) => switch (category) {
       'Market Analysis' => Icons.insights_rounded,
       'Stock Deep Dive' => Icons.business_rounded,
       'IPO Watch' => Icons.rocket_launch_rounded,
+      'Forex' => Icons.currency_exchange_rounded,
+      'Crypto' => Icons.currency_bitcoin_rounded,
       _ => Icons.school_rounded,
     };
 

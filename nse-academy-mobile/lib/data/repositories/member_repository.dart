@@ -99,6 +99,7 @@ class MemberRepository {
   // alerts and notifications
   Future<List<PriceAlert>> alerts() async => parseAlerts(await _get('alerts'));
   Future<void> addAlert({required String ticker, required double target, required bool above}) => _post('alerts', {'ticker': ticker, 'targetPrice': target, 'direction': above ? 'ABOVE' : 'BELOW'});
+  Future<void> updateAlert(String id, {required double target, required bool above}) => _patch('alerts/$id', {'targetPrice': target, 'direction': above ? 'ABOVE' : 'BELOW'});
   Future<void> deleteAlert(String id) => _delete('alerts/$id');
   Future<List<AppNotification>> notifications() async => parseNotifications(await _get('notifications'));
   Future<void> markRead(String id) => _patch('notifications/$id/read', const {});

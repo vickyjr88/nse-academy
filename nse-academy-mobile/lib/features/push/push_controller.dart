@@ -25,7 +25,7 @@ const _prefKey = 'push.enabled';
 
 /// Where a tapped notification may take the member. The message carries the route, so only the app's own member
 /// screens are accepted: a crafted message cannot open anything else.
-bool isAllowedPushRoute(String r) => r.startsWith('/tools/') || r == '/advisers' || r.startsWith('/advisers/') || r.startsWith('/profile/');
+bool isAllowedPushRoute(String r) => r.startsWith('/tools/') || r == '/advisers' || r.startsWith('/advisers/') || r.startsWith('/profile/') || r.startsWith('/hub/') || r == '/store' || r.startsWith('/store/') || r == '/library';
 
 /// Switching notifications on registers this phone's token with the server; off (or signing out) removes it. Nothing is
 /// registered until the member turns them on.

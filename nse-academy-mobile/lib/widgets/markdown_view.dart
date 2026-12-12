@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/links.dart';
 import '../core/theme.dart';
 
 /// Article and lesson text, styled to the design system. Block quotes become callouts.
@@ -45,8 +47,12 @@ class MarkdownView extends StatelessWidget {
       styleSheet: sheet,
       softLineBreak: true,
       onTapLink: (text, href, title) {
-        final uri = href == null ? null : Uri.tryParse(href);
-        if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) launchUrl(uri, mode: LaunchMode.externalApplication);
+        final target = linkTarget(href);
+        if (target.route case final route?) {
+          GoRouter.of(context).push(route);
+        } else if (target.url case final url?) {
+          launchUrl(url, mode: LaunchMode.externalApplication);
+        }
       },
     );
   }

@@ -4,10 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../../data/models/article.dart';
-import '../../data/models/course.dart';
 import '../../state/providers.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
+import '../../widgets/course_card.dart';
+import '../../widgets/market_links.dart';
 
 /// The educational hub (design section 4.3): courses and article categories.
 class LearnScreen extends ConsumerWidget {
@@ -25,13 +26,21 @@ class LearnScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(Gap.screen, 4, Gap.screen, 32),
           children: [
+            const SectionHeader('Markets and ebooks'),
+            const MarketLinks(),
+            const SizedBox(height: Gap.section - 8),
             const SectionHeader('Courses'),
             courses.when(
               loading: () => const Column(children: [Skeleton(height: 130), SizedBox(height: 12), Skeleton(height: 130)]),
               error: (e, _) => ErrorState(error: e, onRetry: () => ref.invalidate(coursesProvider)),
-              data: (d) => Column(children: [
+              data: (d) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (d.fromCache) CachedBanner(fetchedAt: d.fetchedAt),
-                for (final course in d.value) Padding(padding: const EdgeInsets.only(bottom: Gap.cardGap), child: _CourseCard(course: course)),
+                for (final course in d.value.where((x) => !x.isAddon)) Padding(padding: const EdgeInsets.only(bottom: Gap.cardGap), child: CourseCard(course: course)),
+                if (d.value.any((x) => x.isAddon)) ...[
+                  const SizedBox(height: 8),
+                  const SectionHeader('Forex and crypto courses'),
+                  for (final course in d.value.where((x) => x.isAddon)) Padding(padding: const EdgeInsets.only(bottom: Gap.cardGap), child: CourseCard(course: course)),
+                ],
               ]),
             ),
             const SizedBox(height: Gap.section - 8),
@@ -54,46 +63,6 @@ class LearnScreen extends ConsumerWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _CourseCard extends ConsumerWidget {
-  const _CourseCard({required this.course});
-  final Course course;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    final tier = ref.watch(tierProvider);
-    final done = ref.watch(progressProvider.select((p) => p.lessonsDone));
-    final lessons = course.lessonsInOrder;
-    final doneHere = lessons.where((l) => done.contains(l.id)).length;
-    final progress = lessons.isEmpty ? 0.0 : doneHere / lessons.length;
-    final required = CourseAccess.requiredTier(course);
-    final open = tier.atLeast(required);
-    final preview = CourseAccess.isFreePreviewCourse(course) && !open;
-    final hours = (course.totalMinutes / 60);
-    return Tappable(
-      onTap: () => context.push('/course/${course.id}'),
-      child: SurfaceCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(width: 40, height: 40, decoration: BoxDecoration(color: c.primarySurface, borderRadius: BorderRadius.circular(10)), child: Icon(required == Tier.intermediary ? Icons.candlestick_chart_rounded : Icons.menu_book_rounded, color: c.primary)),
-            const SizedBox(width: 12),
-            Expanded(child: Text(course.title, style: AppText.h3(c.textPrimary).copyWith(fontSize: 16), maxLines: 2, overflow: TextOverflow.ellipsis)),
-          ]),
-          const SizedBox(height: 10),
-          Text('${course.modules.length} chapters · ${course.lessonCount} lessons · ${hours < 1 ? '${course.totalMinutes} min' : '${hours.toStringAsFixed(hours >= 10 ? 0 : 1)} h'}', style: AppText.caption(c.textSecondary)),
-          const SizedBox(height: 10),
-          AppProgressBar(progress, showLabel: true),
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(child: Align(alignment: Alignment.centerLeft, child: open || preview ? ArrowLink(open ? (doneHere == 0 ? 'Start learning' : 'Continue') : 'First ${CourseAccess.freePreviewModules} chapters free') : Text('Needs the ${required.label} plan', style: AppText.bodySmall(c.primary).copyWith(fontWeight: FontWeight.w600)))),
-            if (!open && !preview) Icon(Icons.lock_rounded, size: 16, color: c.textMuted),
-          ]),
-        ]),
       ),
     );
   }

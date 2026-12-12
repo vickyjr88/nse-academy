@@ -15,11 +15,13 @@ import '../data/models/glossary_term.dart';
 import '../data/models/market_report.dart';
 import '../data/models/member.dart';
 import '../data/models/stock.dart';
+import '../data/models/store.dart';
 import '../data/quiz_bank.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/content_repository.dart';
 import '../data/repositories/market_repository.dart';
 import '../data/repositories/member_repository.dart';
+import '../data/repositories/store_repository.dart';
 
 // ---- plumbing (overridden in main() and in tests)
 
@@ -30,6 +32,7 @@ final tokenStoreProvider = Provider<TokenStore>((ref) => const SecureTokenStore(
 final contentRepositoryProvider = Provider<ContentRepository>((ref) => ContentRepository(ref.watch(apiClientProvider), ref.watch(jsonCacheProvider)));
 final marketRepositoryProvider = Provider<MarketRepository>((ref) => MarketRepository(ref.watch(apiClientProvider), ref.watch(jsonCacheProvider)));
 final memberRepositoryProvider = Provider<MemberRepository>((ref) => MemberRepository(ref.watch(apiClientProvider), ref.watch(tokenStoreProvider)));
+final storeRepositoryProvider = Provider<StoreRepository>((ref) => StoreRepository(ref.watch(apiClientProvider), ref.watch(jsonCacheProvider), ref.watch(tokenStoreProvider)));
 final toolsRepositoryProvider = Provider<ToolsRepository>((ref) => ToolsRepository(ref.watch(apiClientProvider), ref.watch(jsonCacheProvider)));
 final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(ref.watch(apiClientProvider), ref.watch(tokenStoreProvider)));
 
@@ -223,11 +226,16 @@ final stocksProvider = FutureProvider<Cached<List<Stock>>>((ref) async {
 Future<void> refreshAll(WidgetRef ref) async {
   await ref.read(contentRepositoryProvider).refreshContent();
   await ref.read(marketRepositoryProvider).refresh();
+  await ref.read(jsonCacheProvider).expire('store');
+  await ref.read(jsonCacheProvider).expire('topics');
   ref
     ..invalidate(recentArticlesProvider)
     ..invalidate(categoryCountsProvider)
     ..invalidate(glossaryProvider)
     ..invalidate(coursesProvider)
+    ..invalidate(booksProvider)
+    ..invalidate(topicsProvider)
+    ..invalidate(shelfProvider)
     ..invalidate(quotesProvider)
     ..invalidate(reportProvider)
     ..invalidate(dividendCalendarProvider)
@@ -305,6 +313,22 @@ final researchListProvider = FutureProvider.family<Cached<List<ResearchSummary>>
 final researchNoteProvider = FutureProvider.family<Cached<ResearchNote>, String>((ref, slug) => ref.watch(toolsRepositoryProvider).researchNote(slug));
 final modelsProvider = FutureProvider<Cached<ModelList>>((ref) => ref.watch(toolsRepositoryProvider).models());
 final modelProvider = FutureProvider.family<Cached<ModelDetail>, String>((ref, slug) => ref.watch(toolsRepositoryProvider).model(slug));
+
+final booksProvider = FutureProvider<Cached<List<StoreBook>>>((ref) => ref.watch(storeRepositoryProvider).books());
+final topicsProvider = FutureProvider<Cached<Map<String, Topic>>>((ref) => ref.watch(storeRepositoryProvider).topics());
+
+/// What the member holds. Re-read when they sign in or out, or their plan changes.
+final shelfProvider = FutureProvider<Shelf>((ref) async {
+  final id = ref.watch(_memberIdProvider);
+  ref.watch(tierProvider);
+  if (id == null) return const Shelf();
+  return ref.watch(storeRepositoryProvider).shelf(id);
+});
+final addonLessonProvider = FutureProvider.autoDispose.family<AddonLesson, String>((ref, documentId) {
+  ref.watch(_memberIdProvider);
+  ref.watch(shelfProvider);
+  return ref.watch(storeRepositoryProvider).addonLesson(documentId);
+});
 
 /// Unread notification count for the badge. 0 when signed out or below the plan that has alerts.
 final unreadProvider = FutureProvider.autoDispose<int>((ref) async {

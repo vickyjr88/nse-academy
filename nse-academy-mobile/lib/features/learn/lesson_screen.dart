@@ -11,6 +11,7 @@ import '../../widgets/common.dart';
 import '../../widgets/markdown_view.dart';
 import '../../widgets/reading.dart';
 import '../../widgets/upgrade_card.dart';
+import '../store/addon_offer.dart';
 
 /// One lesson of a course (design section 4.9): text, progress through the course, and previous / next.
 class LessonScreen extends ConsumerWidget {
@@ -32,8 +33,8 @@ class LessonScreen extends ConsumerWidget {
         final idx = lessons.indexWhere((l) => l.id == lessonId);
         if (course == null || idx < 0) return Scaffold(appBar: AppBar(), body: Center(child: Text('That lesson could not be found.', style: AppText.body(c.textSecondary))));
         final ref0 = lessons[idx];
-        final open = CourseAccess.canOpenLesson(course, lessonId, tier);
-        if (!open) {
+        // An add-on lesson is never shut: whoever has not bought it reads its preview.
+        if (!course.isAddon && !CourseAccess.canOpenLesson(course, lessonId, tier)) {
           return Scaffold(
             appBar: AppBar(title: Text(ref0.title, style: AppText.h3(c.textPrimary).copyWith(fontSize: 16), maxLines: 1)),
             body: ListView(padding: const EdgeInsets.all(Gap.screen), children: [
@@ -67,7 +68,9 @@ class _LessonBody extends ConsumerWidget {
     final c = context.c;
     final cur = lessons[index];
     final tier = ref.watch(tierProvider);
-    final prev = index > 0 && CourseAccess.canOpenLesson(course, lessons[index - 1].id, tier) ? lessons[index - 1] : null;
+    final shelf = course.isAddon ? ref.watch(shelfProvider) : null;
+    final owned = shelf?.value?.ownsCourse(course.documentId) ?? false;
+    final prev = index > 0 && (course.isAddon || CourseAccess.canOpenLesson(course, lessons[index - 1].id, tier)) ? lessons[index - 1] : null;
     final next = index < lessons.length - 1 ? lessons[index + 1] : null;
     final done = ref.watch(progressProvider.select((p) => p.lessonsDone.contains(cur.id)));
     final async = ref.watch(lessonProvider(cur.id));
@@ -75,10 +78,17 @@ class _LessonBody extends ConsumerWidget {
     // Held directly: the reading callbacks also run while this screen is closing, when `ref` can no longer be used.
     final progress = ref.read(progressProvider.notifier);
 
+    // The full text of an add-on lesson comes from the API, which checks the purchase; the CMS only holds the preview.
+    final full = owned ? ref.watch(addonLessonProvider(cur.documentId)) : null;
+    final fullBody = full?.value?.body;
+    // Reading a preview is not reading the lesson, so it counts toward nothing.
+    final counts = !course.isAddon || (owned && fullBody != null);
+
     return ReadingScaffold(
       title: module?.title ?? course.title,
-      ready: async.hasValue,
+      ready: async.hasValue && (!owned || (full?.hasValue ?? false)),
       onProgress: (p) {
+        if (!counts) return;
         progress.setLessonProgress(courseId: course.id, lesson: cur, progress: p);
         if (p >= 0.95 && !done) progress.completeLesson(cur.id);
       },
@@ -108,11 +118,17 @@ class _LessonBody extends ConsumerWidget {
           error: (e, _) => ErrorState(error: e, onRetry: () => ref.invalidate(lessonProvider(cur.id))),
           data: (d) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (d.fromCache) CachedBanner(fetchedAt: d.fetchedAt),
-            MarkdownView(reflowPlainText(d.value.body)),
+            // Add-on lessons are written as plain text, line breaks and all, which is how the website shows them.
+            if (course.isAddon) Text(fullBody ?? d.value.body, style: AppText.body(c.textPrimary).copyWith(height: 1.6)) else MarkdownView(reflowPlainText(d.value.body)),
+            if (full != null && full.isLoading) const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator())),
+            if (full != null && full.hasError && !full.isLoading) ErrorState(error: full.error!, onRetry: () => ref.invalidate(addonLessonProvider(cur.documentId))),
+            if (course.isAddon && !owned && !(shelf?.isLoading ?? false)) Padding(padding: const EdgeInsets.only(top: 20), child: AddonOffer(courseDocumentId: course.documentId, lesson: true)),
           ]),
         ),
         const SizedBox(height: 24),
-        if (!done)
+        if (!counts)
+          const SizedBox.shrink()
+        else if (!done)
           OutlinedButton.icon(
             onPressed: () {
               HapticFeedback.mediumImpact();

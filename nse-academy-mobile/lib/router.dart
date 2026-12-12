@@ -10,6 +10,10 @@ import 'features/learn/category_screen.dart';
 import 'features/learn/course_screen.dart';
 import 'features/learn/learn_screen.dart';
 import 'features/learn/lesson_screen.dart';
+import 'features/markets/hub_screen.dart';
+import 'features/store/book_screen.dart';
+import 'features/store/library_screen.dart';
+import 'features/store/store_screen.dart';
 import 'data/models/member.dart';
 import 'features/advisers/adviser_workspace_screen.dart';
 import 'features/advisers/advisers_screen.dart';
@@ -79,6 +83,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/course/:id', builder: (_, s) => CourseScreen(courseId: int.parse(s.pathParameters['id']!))),
       GoRoute(path: '/lesson/:courseId/:lessonId', builder: (_, s) => LessonScreen(courseId: int.parse(s.pathParameters['courseId']!), lessonId: int.parse(s.pathParameters['lessonId']!))),
       GoRoute(path: '/category/:name', builder: (_, s) => CategoryScreen(category: Uri.decodeComponent(s.pathParameters['name']!))),
+      GoRoute(path: '/hub/:slug', builder: (_, s) => HubScreen(slug: s.pathParameters['slug']!)),
+      GoRoute(path: '/store', builder: (_, _) => const StoreScreen()),
+      GoRoute(path: '/store/:id', builder: (_, s) => BookScreen(bookId: s.pathParameters['id']!)),
+      GoRoute(path: '/library', builder: (_, _) => const LibraryScreen()),
       GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
       GoRoute(path: '/signin', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/bookmarks', builder: (_, _) => const BookmarksScreen()),

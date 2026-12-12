@@ -9,22 +9,23 @@ import '../../state/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/member_widgets.dart';
 
-/// Opens the "new alert" sheet. `price` pre-fills the target with the current price.
-Future<void> showAlertSheet(BuildContext context, WidgetRef ref, {String? ticker, double? price}) async {
+/// Opens the "new alert" sheet, or the "edit" one for [edit]. `price` pre-fills the target with the current price.
+Future<void> showAlertSheet(BuildContext context, WidgetRef ref, {String? ticker, double? price, PriceAlert? edit}) async {
   final created = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom), child: _AlertForm(ticker: ticker, price: price)),
+    builder: (_) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom), child: _AlertForm(ticker: edit?.ticker ?? ticker, price: edit?.target ?? price, edit: edit)),
   );
   if (created == true) {
     ref.invalidate(alertsProvider);
-    if (context.mounted) showMessage(context, 'Alert set. It will appear in your inbox when it triggers.');
+    if (context.mounted) showMessage(context, edit == null ? 'Alert set. It will appear in your inbox when it triggers.' : 'Alert updated. It is watching again.');
   }
 }
 
 class _AlertForm extends ConsumerStatefulWidget {
-  const _AlertForm({this.ticker, this.price});
+  const _AlertForm({this.ticker, this.price, this.edit});
+  final PriceAlert? edit;
   final String? ticker;
   final double? price;
   @override
@@ -34,7 +35,7 @@ class _AlertForm extends ConsumerStatefulWidget {
 class _AlertFormState extends ConsumerState<_AlertForm> {
   late final TextEditingController _ticker = TextEditingController(text: widget.ticker ?? '');
   late final TextEditingController _target = TextEditingController(text: widget.price == null ? '' : widget.price!.toStringAsFixed(2));
-  bool _above = true;
+  late bool _above = widget.edit?.above ?? true;
   bool _busy = false;
 
   @override
@@ -52,7 +53,9 @@ class _AlertFormState extends ConsumerState<_AlertForm> {
       return;
     }
     setState(() => _busy = true);
-    final ok = await runAction(context, () => ref.read(memberRepositoryProvider).addAlert(ticker: t, target: p, above: _above));
+    final repo = ref.read(memberRepositoryProvider);
+    final edit = widget.edit;
+    final ok = await runAction(context, () => edit == null ? repo.addAlert(ticker: t, target: p, above: _above) : repo.updateAlert(edit.id, target: p, above: _above));
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) Navigator.pop(context, true);
@@ -65,9 +68,9 @@ class _AlertFormState extends ConsumerState<_AlertForm> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('New price alert', style: AppText.h3(c.textPrimary)),
+        Text(widget.edit == null ? 'New price alert' : 'Edit the ${widget.edit!.ticker} alert', style: AppText.h3(c.textPrimary)),
         const SizedBox(height: 14),
-        Autocomplete<String>(
+        if (widget.edit == null) ...[Autocomplete<String>(
           initialValue: TextEditingValue(text: _ticker.text),
           optionsBuilder: (v) => v.text.isEmpty ? const Iterable<String>.empty() : tickers.where((t) => t.startsWith(v.text.toUpperCase())).take(6),
           onSelected: (v) => setState(() => _ticker.text = v),
@@ -80,6 +83,7 @@ class _AlertFormState extends ConsumerState<_AlertForm> {
           ),
         ),
         const SizedBox(height: 12),
+        ],
         SegmentedButton<bool>(
           segments: const [ButtonSegment(value: true, label: Text('Rises to'), icon: Icon(Icons.trending_up_rounded)), ButtonSegment(value: false, label: Text('Falls to'), icon: Icon(Icons.trending_down_rounded))],
           selected: {_above},
@@ -88,7 +92,7 @@ class _AlertFormState extends ConsumerState<_AlertForm> {
         const SizedBox(height: 12),
         TextField(controller: _target, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Price (${currencyFor(_ticker.text)})')),
         const SizedBox(height: 18),
-        FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Set alert')),
+        FilledButton(style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)), onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : (widget.edit == null ? 'Set alert' : 'Save changes'))),
       ]),
     );
   }
@@ -150,6 +154,7 @@ class _AlertList extends ConsumerWidget {
                         if (a.status == 'triggered') Text('Triggered${a.triggeredAt == null ? '' : ' ${formatShortDate(a.triggeredAt!)}'}', style: AppText.caption(c.primary).copyWith(fontWeight: FontWeight.w700)),
                       ]),
                     ),
+                    IconButton(tooltip: 'Edit alert', icon: Icon(Icons.edit_outlined, color: c.textMuted), onPressed: () => showAlertSheet(context, ref, edit: a)),
                     IconButton(
                       tooltip: 'Delete alert',
                       icon: Icon(Icons.delete_outline_rounded, color: c.textMuted),

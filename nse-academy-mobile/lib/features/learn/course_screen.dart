@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../data/models/course.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
+import '../store/addon_offer.dart';
 import '../../widgets/upgrade_card.dart';
 
 /// A course's chapters and lessons, with locks for what the member's plan does not include.
@@ -39,13 +40,14 @@ class CourseScreen extends ConsumerWidget {
             );
           }
           final required = CourseAccess.requiredTier(course);
+          final owned = course.isAddon && (ref.watch(shelfProvider).value?.ownsCourse(course.documentId) ?? false);
           final lessons = course.lessonsInOrder;
           final doneHere = lessons.where((l) => done.contains(l.id)).length;
           final firstOpen = lessons
               .where(
                 (l) =>
                     !done.contains(l.id) &&
-                    CourseAccess.canOpenLesson(course, l.id, tier),
+                    CourseAccess.canOpenLesson(course, l.id, tier, owned: owned),
               )
               .firstOrNull;
           return ListView(
@@ -62,16 +64,18 @@ class CourseScreen extends ConsumerWidget {
                   style: AppText.bodySmall(c.textSecondary),
                 ),
               ],
-              const SizedBox(height: 14),
-              AppProgressBar(
-                lessons.isEmpty ? 0 : doneHere / lessons.length,
-                showLabel: true,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '$doneHere of ${lessons.length} lessons done',
-                style: AppText.caption(c.textSecondary),
-              ),
+              if (!course.isAddon || owned) ...[
+                const SizedBox(height: 14),
+                AppProgressBar(
+                  lessons.isEmpty ? 0 : doneHere / lessons.length,
+                  showLabel: true,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$doneHere of ${lessons.length} lessons done',
+                  style: AppText.caption(c.textSecondary),
+                ),
+              ],
               if (firstOpen != null) ...[
                 const SizedBox(height: 14),
                 FilledButton(
@@ -86,7 +90,11 @@ class CourseScreen extends ConsumerWidget {
                   ),
                 ),
               ],
-              if (!tier.atLeast(required)) ...[
+              if (course.isAddon && !owned) ...[
+                const SizedBox(height: 14),
+                AddonOffer(courseDocumentId: course.documentId),
+              ],
+              if (!course.isAddon && !tier.atLeast(required)) ...[
                 const SizedBox(height: 14),
                 UpgradeCard(
                   required: required,
@@ -98,7 +106,7 @@ class CourseScreen extends ConsumerWidget {
               ],
               const SizedBox(height: 20),
               for (var i = 0; i < course.modules.length; i++)
-                _ModuleTile(course: course, index: i, tier: tier, done: done),
+                _ModuleTile(course: course, index: i, tier: tier, done: done, owned: owned),
             ],
           );
         },
@@ -113,7 +121,9 @@ class _ModuleTile extends StatelessWidget {
     required this.index,
     required this.tier,
     required this.done,
+    required this.owned,
   });
+  final bool owned;
   final Course course;
   final int index;
   final Tier tier;
@@ -123,7 +133,7 @@ class _ModuleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.c;
     final m = course.modules[index];
-    final open = CourseAccess.canOpenModule(course, index, tier);
+    final open = CourseAccess.canOpenModule(course, index, tier, owned: owned);
     final doneCount = m.lessons.where((l) => done.contains(l.id)).length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -139,7 +149,7 @@ class _ModuleTile extends StatelessWidget {
           child: ExpansionTile(
             shape: const Border(),
             collapsedShape: const Border(),
-            initiallyExpanded: index == 0 && open,
+            initiallyExpanded: index == 0 && (open || course.isAddon),
             title: Text(
               m.title,
               style: AppText.bodySmall(
@@ -149,7 +159,7 @@ class _ModuleTile extends StatelessWidget {
             subtitle: Text(
               open
                   ? '$doneCount / ${m.lessons.length} lessons'
-                  : 'Locked · ${m.lessons.length} lessons',
+                  : '${course.isAddon ? 'Preview' : 'Locked'} · ${m.lessons.length} lessons',
               style: AppText.caption(c.textSecondary),
             ),
             leading: Icon(
@@ -167,7 +177,9 @@ class _ModuleTile extends StatelessWidget {
                         ? Icons.check_circle_rounded
                         : (open
                               ? Icons.play_circle_outline_rounded
-                              : Icons.lock_outline_rounded),
+                              : (course.isAddon
+                                    ? Icons.visibility_outlined
+                                    : Icons.lock_outline_rounded)),
                     size: 20,
                     color: done.contains(l.id)
                         ? c.gain
@@ -175,8 +187,9 @@ class _ModuleTile extends StatelessWidget {
                   ),
                   title: Text(
                     l.title,
+                    // A preview can be read, so it must not look shut.
                     style: AppText.bodySmall(
-                      open ? c.textPrimary : c.textMuted,
+                      open || course.isAddon ? c.textPrimary : c.textMuted,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,

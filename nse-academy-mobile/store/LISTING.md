@@ -78,6 +78,12 @@ First release of NSE Academy: courses, articles, NSE prices and charts, a glossa
 What's new: follow stocks on a Watchlist for your evening digest. A dividend calendar shows who pays, how much and when the register closes, and company pages list their dividends. Dollar counters show in US$, and a price that has not moved for weeks is marked as the last recorded price. Companies with no price yet have a page. Confirm your email from Home. Trades have totals and filters, estimated prices are labelled, and a CDS statement upload records your trades.
 ```
 
+### Release notes, version 1.3.0 (500)
+
+```
+What's new: dedicated Stocks, Forex and Crypto pages with checked facts and sources. An ebook store: buy through Google Play, then find your books in My library and download them. Forex and crypto courses, with a preview of every lesson. Links inside articles now open in the app, and you can edit a price alert.
+```
+
 ## Graphics
 
 | Play field | File | Size |

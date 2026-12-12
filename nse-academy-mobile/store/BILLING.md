@@ -85,6 +85,36 @@ Upload the AAB to the **internal testing** track, add yourself as a licence test
 - reinstall, sign in: the plan comes back by itself (and **Restore purchases** does the same on demand);
 - sign in as a different member on the same phone: the purchase is refused ("belongs to a different account").
 
+## 5. Ebooks and course add-ons (one-time products)
+
+Each book or add-on is a Google Play **one-time product**, bought once and never consumed. The app asks Play for the
+products named on the books, shows Play's price, and `POST /ebook/play/verify` checks each purchase with Google before it
+writes the same ownership record a website sale writes. A book whose product does not exist in Play is listed with no
+Buy button, so nothing breaks while this is being set up.
+
+1. Deploy the API first (migration `46_play_ebook_purchases`), then upload a build of version 1.3.0 or later to any track.
+2. **Monetize > Products > One-time products > Create product.** The product ID must match the one on the book
+   (CMS > Ebooks & add-ons > Google Play product ID). The migration filled in these four; prices are the website's:
+
+   | Product ID | Book | Price |
+   |---|---|---|
+   | `ebook_forex_course` | Forex course and ebook | KSh 500 |
+   | `ebook_crypto_course` | Crypto course and ebook | KSh 500 |
+   | `ebook_investor_guide` | The Complete Investor's Guide | KSh 999 |
+   | `ebook_trading_starter` | Trading on NSE starter guide | KSh 100 |
+
+   Give each one a single **Buy** purchase option (keep it marked as backwards compatible), no multi-quantity, and
+   **activate** it. A new book later needs its own product and the ID typed into the CMS.
+3. The service account from section 2 already has the permissions this needs.
+4. In the real-time notification settings, choose **all notifications for subscriptions and one-time products**, so a
+   slow payment clearing or a refund is picked up at once. Without them the 05:45 daily job catches refunds.
+5. Test with a licence tester: buy, check the book is in My library and on the website, download it, open the course.
+   Test purchases are recorded at KSh 0 so they do not count as revenue. Refund one in Play Console (tick *revoke*) and
+   check access goes.
+
+Notes: Google's service fee comes out of these prices too. A second payment for a book the member already owns is left
+unacknowledged, which makes Google refund it. Guests cannot buy in the app: a purchase is tied to the signed-in account.
+
 ## Rules the code follows
 
 - The app attaches an opaque HMAC of the member id to each purchase (Play's *obfuscated account id*); a token for someone

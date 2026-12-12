@@ -29,6 +29,16 @@ class PlanOffer {
   String get period => switch (months) { 1 => 'month', 12 => 'year', _ => '$months months' };
 }
 
+/// A one-time product Google Play will sell: an ebook or course add-on.
+class BookOffer {
+  const BookOffer({required this.productId, required this.price, this.raw});
+  final String productId;
+
+  /// Formatted by Google Play in the member's currency.
+  final String price;
+  final Object? raw;
+}
+
 enum PurchaseOutcome { pending, purchased, restored, failed, cancelled }
 
 /// A purchase as reported by the store, without the store's types leaking into the screens.
@@ -47,6 +57,12 @@ abstract class BillingGateway {
   Future<bool> get available;
   Future<List<PlanOffer>> offers();
   Stream<List<StorePurchase>> get purchases;
+
+  /// The one-time products among [ids] that Play has on sale. Ids it does not know are left out.
+  Future<List<BookOffer>> bookOffers(Set<String> ids);
+
+  /// Opens Google Play's purchase sheet for a one-time product. Returns false if it could not be opened.
+  Future<bool> buyBook(BookOffer offer, {required String accountId});
 
   /// Starts Google Play's purchase sheet. [accountId] is attached to the purchase so the server can tie it to the
   /// member. Returns false if the sheet could not be opened.
@@ -69,6 +85,10 @@ class NoBilling implements BillingGateway {
   Stream<List<StorePurchase>> get purchases => const Stream.empty();
   @override
   Future<bool> buy(PlanOffer offer, {required String accountId}) async => false;
+  @override
+  Future<List<BookOffer>> bookOffers(Set<String> ids) async => const [];
+  @override
+  Future<bool> buyBook(BookOffer offer, {required String accountId}) async => false;
   @override
   Future<void> complete(StorePurchase purchase) async {}
   @override
@@ -148,6 +168,18 @@ class PlayBillingGateway implements BillingGateway {
       purchaseParam: GooglePlayPurchaseParam(productDetails: details, applicationUserName: accountId, changeSubscriptionParam: change),
     );
   }
+
+  @override
+  Future<List<BookOffer>> bookOffers(Set<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final r = await _iap.queryProductDetails(ids);
+    return [for (final d in r.productDetails) BookOffer(productId: d.id, price: d.price, raw: d)];
+  }
+
+  /// Bought once and never consumed, so Play keeps reporting it and will not sell it to the same account twice.
+  @override
+  Future<bool> buyBook(BookOffer offer, {required String accountId}) =>
+      _iap.buyNonConsumable(purchaseParam: GooglePlayPurchaseParam(productDetails: offer.raw as GooglePlayProductDetails, applicationUserName: accountId));
 
   @override
   Future<void> complete(StorePurchase purchase) async {

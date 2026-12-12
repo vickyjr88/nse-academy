@@ -121,6 +121,7 @@ class ProfileScreen extends ConsumerWidget {
             const Divider(),
             if (session != null) ...[
               if (PlayBillingGateway.supported) ListTile(leading: Icon(Icons.workspace_premium_rounded, color: c.primary), title: Text('Plans', style: AppText.body(c.textPrimary)), subtitle: Text('Subscribe or manage your plan', style: AppText.caption(c.textSecondary)), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/profile/plan')),
+              ListTile(leading: Icon(Icons.local_library_rounded, color: c.primary), title: Text('My library', style: AppText.body(c.textPrimary)), subtitle: Text('Ebooks and courses you own', style: AppText.caption(c.textSecondary)), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/library')),
               ListTile(leading: Icon(Icons.apartment_rounded, color: c.primary), title: Text('My organisation', style: AppText.body(c.textPrimary)), subtitle: Text('A seat from your SACCO or company', style: AppText.caption(c.textSecondary)), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/profile/organisation')),
               ListTile(leading: Icon(Icons.manage_accounts_rounded, color: c.primary), title: Text('My account', style: AppText.body(c.textPrimary)), subtitle: Text('Details, plan, email and referrals', style: AppText.caption(c.textSecondary)), trailing: const Icon(Icons.chevron_right_rounded), onTap: () => context.push('/profile/account')),
               const Divider(),

@@ -40,6 +40,10 @@ class FakeGateway implements BillingGateway {
   }
 
   @override
+  Future<List<BookOffer>> bookOffers(Set<String> ids) async => const [];
+  @override
+  Future<bool> buyBook(BookOffer offer, {required String accountId}) async => false;
+  @override
   Future<void> complete(StorePurchase purchase) async => completed.add(purchase.token);
   @override
   Future<void> restore() async => restores++;

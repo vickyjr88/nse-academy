@@ -11,15 +11,18 @@ enum Tier {
 }
 
 class LessonRef {
-  const LessonRef({required this.id, required this.title, required this.minutes, required this.isPremium});
+  const LessonRef({required this.id, required this.title, required this.minutes, required this.isPremium, this.documentId = ''});
   final int id;
   final String title;
   final int minutes;
   final bool isPremium;
 
+  /// The CMS's permanent id, which add-on lessons are fetched by.
+  final String documentId;
+
   factory LessonRef.fromJson(Map<String, dynamic> raw) {
     final a = flat(raw);
-    return LessonRef(id: (raw['id'] as num).toInt(), title: a['title'] as String? ?? '', minutes: (a['duration_minutes'] as num?)?.toInt() ?? 5, isPremium: a['is_premium'] == true);
+    return LessonRef(id: (raw['id'] as num).toInt(), title: a['title'] as String? ?? '', minutes: (a['duration_minutes'] as num?)?.toInt() ?? 5, isPremium: a['is_premium'] == true, documentId: a['documentId'] as String? ?? '');
   }
 }
 
@@ -38,11 +41,15 @@ class CourseModule {
 }
 
 class Course {
-  const Course({required this.id, required this.title, required this.description, required this.modules});
+  const Course({required this.id, required this.title, required this.description, required this.modules, this.documentId = '', this.isAddon = false});
   final int id;
   final String title;
   final String description;
   final List<CourseModule> modules;
+  final String documentId;
+
+  /// Sold on its own (with its ebook) rather than as part of a plan.
+  final bool isAddon;
 
   int get lessonCount => modules.fold(0, (n, m) => n + m.lessons.length);
   int get totalMinutes => modules.fold(0, (n, m) => n + m.lessons.fold(0, (k, l) => k + l.minutes));
@@ -53,29 +60,31 @@ class Course {
   factory Course.fromJson(Map<String, dynamic> raw) {
     final a = flat(raw);
     final modules = ((a['modules'] as List?) ?? const []).map((e) => CourseModule.fromJson((e as Map).cast<String, dynamic>())).toList()..sort((x, y) => x.order.compareTo(y.order));
-    return Course(id: (raw['id'] as num).toInt(), title: a['title'] as String? ?? '', description: a['description'] as String? ?? '', modules: modules);
+    return Course(id: (raw['id'] as num).toInt(), title: a['title'] as String? ?? '', description: a['description'] as String? ?? '', modules: modules, documentId: a['documentId'] as String? ?? '', isAddon: a['is_addon'] == true);
   }
 }
 
 List<Course> parseCourses(dynamic json) => (((json as Map)['data'] as List?) ?? const []).map((e) => Course.fromJson((e as Map).cast<String, dynamic>())).toList();
 
 /// The plan a course needs, and which of its modules are open to everyone: the same rules the website applies.
-/// The trading guide needs Intermediary; the investor's guide is Premium with its first three modules free.
+/// The trading guide needs Intermediary; the investor's guide is Premium with its first three modules free. An add-on
+/// course ignores plans: it opens for whoever holds it ([owned]); everyone else sees each lesson's preview.
 class CourseAccess {
   static Tier requiredTier(Course c) => c.title.toLowerCase().contains('trading') ? Tier.intermediary : Tier.premium;
 
   static const freePreviewModules = 3;
 
-  static bool isFreePreviewCourse(Course c) => requiredTier(c) == Tier.premium;
+  static bool isFreePreviewCourse(Course c) => !c.isAddon && requiredTier(c) == Tier.premium;
 
-  static bool canOpenModule(Course c, int moduleIndex, Tier tier) {
+  static bool canOpenModule(Course c, int moduleIndex, Tier tier, {bool owned = false}) {
+    if (c.isAddon) return owned;
     if (tier.atLeast(requiredTier(c))) return true;
     return isFreePreviewCourse(c) && moduleIndex < freePreviewModules;
   }
 
-  static bool canOpenLesson(Course c, int lessonId, Tier tier) {
+  static bool canOpenLesson(Course c, int lessonId, Tier tier, {bool owned = false}) {
     for (var i = 0; i < c.modules.length; i++) {
-      if (c.modules[i].lessons.any((l) => l.id == lessonId)) return canOpenModule(c, i, tier);
+      if (c.modules[i].lessons.any((l) => l.id == lessonId)) return canOpenModule(c, i, tier, owned: owned);
     }
     return false;
   }

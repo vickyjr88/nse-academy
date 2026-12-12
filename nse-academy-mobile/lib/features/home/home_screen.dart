@@ -12,6 +12,7 @@ import '../../data/quiz_bank.dart';
 import '../../state/providers.dart';
 import '../../widgets/cards.dart';
 import '../../widgets/common.dart';
+import '../../widgets/market_links.dart';
 import 'home_prompts.dart';
 
 /// The personalised dashboard (design section 4.2).
@@ -55,6 +56,8 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: Gap.section),
             const VerifyEmailBanner(),
             const WatchlistPrompt(),
+            const MarketLinks(),
+            const SizedBox(height: Gap.section),
             const _DailyTip(),
             if (progress.lastRead != null) ...[const SizedBox(height: Gap.section), _ContinueReading(last: progress.lastRead!)],
             const SizedBox(height: Gap.section),

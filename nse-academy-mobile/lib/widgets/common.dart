@@ -96,6 +96,8 @@ class CategoryBadge extends StatelessWidget {
       case 'Market Analysis':
       case 'Stock Deep Dive':
       case 'IPO Watch':
+      case 'Forex':
+      case 'Crypto':
         return c.categoryStrategy;
       default:
         return c.categoryAnalysis;

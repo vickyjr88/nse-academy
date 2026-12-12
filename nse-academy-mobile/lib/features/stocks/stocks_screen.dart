@@ -75,7 +75,7 @@ class _StocksScreenState extends ConsumerState<StocksScreen> {
         title: _searching
             ? TextField(controller: _search, autofocus: true, onChanged: (_) => setState(() {}), decoration: const InputDecoration(hintText: 'Search company or ticker', border: InputBorder.none))
             : Text('NSE Stocks', style: AppText.h2(c.textPrimary)),
-        actions: [IconButton(tooltip: _searching ? 'Close search' : 'Search', onPressed: () => setState(() { _searching = !_searching; if (!_searching) _search.clear(); }), icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded))],
+        actions: [TextButton(onPressed: () => context.push('/hub/stocks'), child: const Text('How to buy')), IconButton(tooltip: _searching ? 'Close search' : 'Search', onPressed: () => setState(() { _searching = !_searching; if (!_searching) _search.clear(); }), icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded))],
       ),
       body: async.when(
         loading: () => ListView(padding: const EdgeInsets.all(Gap.screen), children: [const Skeleton(height: 110), for (var i = 0; i < 5; i++) const Padding(padding: EdgeInsets.only(top: 12), child: Skeleton(height: 72))]),

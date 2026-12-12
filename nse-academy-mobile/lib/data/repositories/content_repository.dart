@@ -84,10 +84,10 @@ class ContentRepository {
       );
 
   Future<Cached<List<Course>>> courses({bool forceRefresh = false}) => _cache.load(
-        key: 'courses',
+        key: 'courses:v2',
         ttl: const Duration(hours: 6),
         forceRefresh: forceRefresh,
-        fetch: () => _api.getJson(_uri('courses', {'populate[modules][populate]': 'lessons', 'sort': 'createdAt:asc'})),
+        fetch: () => _api.getJson(_uri('courses', {'populate[modules][populate]': 'lessons', 'sort': 'createdAt:asc', 'addons': 'include'})),
         parse: parseCourses,
       );
 

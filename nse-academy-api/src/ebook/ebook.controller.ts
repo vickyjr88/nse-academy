@@ -16,6 +16,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { EbookService } from './ebook.service';
+import { EbookPlayService } from './ebook-play.service';
 import { InitializePurchaseDto } from './dto/initialize-purchase.dto';
 import { VerifyReferenceDto } from './dto/verify-reference.dto';
 
@@ -25,6 +26,7 @@ export class EbookController {
   constructor(
     private ebook: EbookService,
     private catalogue: CatalogueService,
+    private play: EbookPlayService,
   ) {}
 
   @Get('storefront')
@@ -98,6 +100,18 @@ export class EbookController {
     @Body() body: VerifyReferenceDto,
   ) {
     return this.ebook.verifyAndActivate(body.reference, req.user?.id ?? null);
+  }
+
+  @Post('play/verify')
+  @HttpCode(200)
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Check a Google Play one-off purchase with Google and unlock the ebook or add-on' })
+  playVerify(
+    @Req() req: { user: { id: string } },
+    @Body() body: { purchaseToken?: string; playProductId?: string },
+  ) {
+    return this.play.verify(req.user.id, body.purchaseToken ?? '', body.playProductId ?? '');
   }
 
   @Get('download/:productId')

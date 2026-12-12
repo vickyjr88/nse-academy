@@ -12,6 +12,7 @@ interface Ebook {
   compareAtPriceKes: number | null;
   coverUrl: string | null;
   courseDocumentId: string | null;
+  playProductId: string | null;
   includedInIntermediary: boolean;
   includedInPremium: boolean;
   active: boolean;
@@ -31,6 +32,7 @@ type Form = {
   compareAtPriceKes: string;
   coverUrl: string;
   courseDocumentId: string;
+  playProductId: string;
   includedInIntermediary: boolean;
   includedInPremium: boolean;
   active: boolean;
@@ -45,6 +47,7 @@ const formOf = (b?: Ebook): Form => ({
   compareAtPriceKes: b?.compareAtPriceKes ? String(b.compareAtPriceKes) : '',
   coverUrl: b?.coverUrl ?? '',
   courseDocumentId: b?.courseDocumentId ?? NO_COURSE,
+  playProductId: b?.playProductId ?? '',
   includedInIntermediary: b?.includedInIntermediary ?? false,
   includedInPremium: b?.includedInPremium ?? false,
   active: b?.active ?? false,
@@ -58,6 +61,7 @@ const body = (f: Form) =>
     compareAtPriceKes: f.compareAtPriceKes ? Number(f.compareAtPriceKes) : null,
     coverUrl: f.coverUrl.trim() || null,
     courseDocumentId: f.courseDocumentId === NO_COURSE ? null : f.courseDocumentId,
+    playProductId: f.playProductId.trim() || null,
     includedInIntermediary: f.includedInIntermediary,
     includedInPremium: f.includedInPremium,
     active: f.active,
@@ -140,6 +144,11 @@ function Editor({ book, courses, onSaved, onClose }: { book?: Ebook; courses: Co
           </LSingleSelect>
         </Grid>
         <LTextInput label="Cover image address (https, optional)" value={form.coverUrl} onChange={text('coverUrl')} />
+        <LTextInput label="Google Play product ID (optional)" value={form.playProductId} onChange={text('playProductId')} />
+        <Typography variant="pi" textColor="neutral600">
+          To sell this inside the Android app, create a one-time product with this exact ID in Play Console and set its price there.
+          Without it, the app lists the book but offers no way to buy it.
+        </Typography>
         <Row $gap={24} $wrap>
           <Check label="Included with Intermediary" checked={form.includedInIntermediary} onChange={(v) => set('includedInIntermediary', v)} />
           <Check label="Included with Premium" checked={form.includedInPremium} onChange={(v) => set('includedInPremium', v)} />

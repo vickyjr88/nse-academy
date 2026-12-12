@@ -2,12 +2,14 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, Optional }
 import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import * as crypto from 'crypto';
+import { EbookPlayService } from '../ebook/ebook-play.service';
+import { playAccountId } from '../google-play/play-account';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReferralsService } from '../referrals/referrals.service';
 import { JobMonitorService } from '../monitoring/job-monitor.service';
 import { tracked } from '../monitoring/track';
 import { TIER_LEVEL } from '../auth/effective-tier.util';
-import { GooglePlayClient, PlaySubscriptionV2 } from './google-play.client';
+import { GooglePlayClient, PlaySubscriptionV2 } from '../google-play/google-play.client';
 import { PaymentsService, SubscriptionPlan } from './payments.service';
 
 /** Subscription ids created in Play Console (Monetize > Subscriptions). Each carries the base plans the app offers. */
@@ -82,12 +84,11 @@ export class PlayBillingService {
     private readonly payments: PaymentsService,
     private readonly referrals: ReferralsService,
     @Optional() private readonly monitor?: JobMonitorService,
+    @Optional() private readonly ebookPlay?: EbookPlayService,
   ) {}
 
-  /** The opaque id the app attaches to a purchase (Play's obfuscatedAccountId). It carries no personal data. */
   accountIdFor(userId: string): string {
-    const secret = this.config.get<string>('JWT_SECRET') || process.env.JWT_SECRET || 'changeme';
-    return crypto.createHmac('sha256', secret).update(`play:${userId}`).digest('hex');
+    return playAccountId(this.config, userId);
   }
 
   appConfig(userId: string) {
@@ -218,6 +219,10 @@ export class PlayBillingService {
     if (msg.packageName && msg.packageName !== this.google.packageName) return { received: true };
     const token: string | undefined = msg.subscriptionNotification?.purchaseToken;
     if (token) await this.syncToken(token);
+    // Ebooks and add-ons: a slow payment clearing or being cancelled, and refunds.
+    const oneOff: string | undefined = msg.oneTimeProductNotification?.purchaseToken;
+    if (oneOff) await this.ebookPlay?.syncToken(oneOff);
+    if (msg.voidedPurchaseNotification) await this.ebookPlay?.revokeVoided();
     return { received: true };
   }
 

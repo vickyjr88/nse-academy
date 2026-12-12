@@ -48,6 +48,7 @@ model User {
   portfolioReviews    PortfolioReview[]
   dividends           Dividend[]
   playPurchases       PlayPurchase[]
+  playProductPurchases PlayProductPurchase[]
   deviceTokens        DeviceToken[]
   realizedGains       RealizedGain[]
   passwordResetTokens PasswordResetToken[]
@@ -80,6 +81,8 @@ model EbookProduct {
   sortOrder              Int        @default(0)
   /// Where the file is fetched from while we hold no copy of our own.
   dexterProductId        String?
+  /// The Google Play one-off product that sells this inside the Android app.
+  playProductId          String?    @unique
   fileName               String?
   fileType               String?
   fileSize               Int?
@@ -758,6 +761,23 @@ model PlayPurchase {
 
   @@index([userId])
   @@index([state, lastSyncedAt])
+}
+
+/// A one-off Google Play purchase of an ebook or add-on. Ownership itself is the EbookPurchase row it writes.
+model PlayProductPurchase {
+  purchaseToken String   @id
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId     String // EbookProduct id
+  playProductId String
+  orderId       String?
+  state         String // PURCHASED, PENDING, CANCELED, VOIDED, DUPLICATE
+  acknowledged  Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+  @@index([state])
 }
 
 model ProcessedPayment {

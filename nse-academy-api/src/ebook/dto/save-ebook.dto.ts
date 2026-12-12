@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsOptional, IsString, IsUrl, IsUUID, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, IsUrl, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 
 /** Used to create and to change a book. A field left out is left alone; `null` clears an optional one. */
 export class SaveEbookDto {
@@ -22,6 +22,10 @@ export class SaveEbookDto {
 
   @ValidateIf((_, v) => v !== undefined && v !== null) @IsUUID()
   dexterProductId?: string | null;
+
+  /** Play Console allows lower-case letters, digits, underscores and full stops, starting with a letter or digit. */
+  @ValidateIf((_, v) => v !== undefined && v !== null) @IsString() @Matches(/^[a-z0-9][a-z0-9_.]{0,99}$/, { message: 'A Google Play product ID uses lower-case letters, numbers, _ and . only.' })
+  playProductId?: string | null;
 
   @IsOptional() @IsBoolean()
   includedInIntermediary?: boolean;

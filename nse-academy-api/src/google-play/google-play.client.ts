@@ -18,6 +18,18 @@ export interface PlaySubscriptionV2 {
   }>;
 }
 
+/** The parts of Google's `purchases.products` resource (a one-off purchase) we use. */
+export interface PlayProductResource {
+  /** 0 purchased, 1 cancelled or refunded, 2 pending (a slow payment method that has not cleared). */
+  purchaseState?: number;
+  /** 1 once acknowledged. */
+  acknowledgementState?: number;
+  orderId?: string;
+  obfuscatedExternalAccountId?: string;
+  /** 0 for a licence tester's purchase, which takes no money. Absent for a real one. */
+  purchaseType?: number;
+}
+
 const PUBLISHER = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
 
 /**
@@ -63,6 +75,20 @@ export class GooglePlayClient {
 
   getSubscription(purchaseToken: string): Promise<PlaySubscriptionV2> {
     return this.request('GET', `${PUBLISHER}/${this.packageName}/purchases/subscriptionsv2/tokens/${encodeURIComponent(purchaseToken)}`);
+  }
+
+  getProduct(productId: string, purchaseToken: string): Promise<PlayProductResource> {
+    return this.request('GET', `${PUBLISHER}/${this.packageName}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}`);
+  }
+
+  async acknowledgeProduct(productId: string, purchaseToken: string): Promise<void> {
+    await this.request('POST', `${PUBLISHER}/${this.packageName}/purchases/products/${encodeURIComponent(productId)}/tokens/${encodeURIComponent(purchaseToken)}:acknowledge`, {});
+  }
+
+  /** One-off purchases refunded or charged back in the last 30 days. */
+  async voidedProducts(): Promise<Array<{ purchaseToken: string }>> {
+    const found = await this.request<{ voidedPurchases?: Array<{ purchaseToken: string }> }>('GET', `${PUBLISHER}/${this.packageName}/purchases/voidedpurchases?type=0`);
+    return found?.voidedPurchases ?? [];
   }
 
   /** A purchase not acknowledged within three days is refunded by Google, so this runs as soon as access is granted. */

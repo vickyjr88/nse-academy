@@ -358,6 +358,51 @@ export class EbookService {
   }
 
   /**
+   * Record an ebook paid for through Google Play, after Google has confirmed it. `duplicate` means the person already
+   * had it, so the caller must not accept the money.
+   */
+  async grantPlayPurchase(params: {
+    userId: string;
+    email: string;
+    productId: string;
+    reference: string;
+    amountKes: number;
+  }): Promise<'granted' | 'already' | 'duplicate'> {
+    const { userId, productId, reference, amountKes } = params;
+    const email = this.normalizeEmail(params.email);
+    await this.claimPurchasesForEmail(userId, email);
+
+    const byRef = await this.prisma.ebookPurchase.findUnique({ where: { reference } });
+    if (byRef) return byRef.userId === userId ? 'already' : 'duplicate';
+    if (await this.findExistingPurchase({ userId, email, productId })) return 'duplicate';
+
+    let purchase;
+    try {
+      purchase = await this.prisma.ebookPurchase.create({
+        data: { userId, email, productId, reference, amountKes, guestToken: this.newGuestToken() },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const raced = await this.prisma.ebookPurchase.findUnique({ where: { reference } });
+        return raced ? 'already' : 'duplicate';
+      }
+      throw err;
+    }
+
+    this.logger.log(`Product ${productId} bought through Google Play by user ${userId} - ref ${reference}`);
+    void this.adminNotifier.paymentReceived({
+      kind: 'Ebook',
+      summary: 'Ebook purchase (Google Play)',
+      customer: `${email} (account)`,
+      amountKes,
+      reference,
+      adminPath: `ebook-purchases/${purchase.id}`,
+    });
+    void this.ensureEbookEmailed(purchase.id);
+    return 'granted';
+  }
+
+  /**
    * Attach any guest purchases for this email to the newly authenticated user.
    * Safe to call on every login / register / status fetch.
    */

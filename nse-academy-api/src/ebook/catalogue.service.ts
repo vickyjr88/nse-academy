@@ -66,6 +66,7 @@ export class CatalogueService {
       description: p.description,
       status: 'active',
       course_id: p.courseDocumentId,
+      play_product_id: p.playProductId,
       included_in: [
         ...(p.includedInIntermediary ? ['intermediary'] : []),
         ...(p.includedInPremium ? ['premium'] : []),
@@ -257,7 +258,11 @@ export class CatalogueService {
       return await run();
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new BadRequestException('That course already belongs to another ebook.');
+        throw new BadRequestException(
+          String(err.meta?.target ?? '').includes('playProductId')
+            ? 'That Google Play product ID already belongs to another ebook.'
+            : 'That course already belongs to another ebook.',
+        );
       }
       throw err;
     }

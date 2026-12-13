@@ -8,6 +8,7 @@ import { trackEvent } from "@/lib/analytics";
 interface Props {
   lessonId: number;
   isPremium: boolean;
+  requiredTier: "intermediary" | "premium";
   prevHref: string | null;
   nextHref: string | null;
   prevLabel?: string | null;
@@ -61,6 +62,7 @@ function PremiumLock({ lessonId, hasToken }: { lessonId: number; hasToken: boole
 export default function LessonActions({
   lessonId,
   isPremium,
+  requiredTier,
   prevHref,
   nextHref,
   prevLabel,
@@ -86,7 +88,9 @@ export default function LessonActions({
     })
       .then((r) => r.json())
       .then((data) => {
-        if (data?.subscription?.tier) setUserTier(data.subscription.tier);
+        // effectiveTier counts an organisation's licence as well as a personal subscription.
+        const tier = data?.effectiveTier ?? data?.subscription?.tier;
+        if (tier) setUserTier(tier);
       })
       .catch(() => {});
 
@@ -104,8 +108,9 @@ export default function LessonActions({
       .catch(() => {});
   }, [lessonId, apiUrl]);
 
-  // Premium lock: user is not logged in or is on free tier
-  if (isPremium && (!token || userTier === "free")) {
+  // Premium lock: the same plan the API asks for before it hands over the full text.
+  const openTo = requiredTier === "intermediary" ? ["intermediary", "premium"] : ["premium"];
+  if (isPremium && (!token || !openTo.includes(userTier))) {
     return <PremiumLock lessonId={lessonId} hasToken={Boolean(token)} />;
   }
 

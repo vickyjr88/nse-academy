@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import LessonActions from "./LessonActions";
 import AddonLessonBody from "./AddonLessonBody";
+import PlanLessonBody from "./PlanLessonBody";
 import { getDigitalProducts } from "@/lib/dexter";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ interface StrapiLesson {
   body_markdown: string;
   duration_minutes: number;
   is_premium: boolean;
+  tier?: string;
   module: {
     id: number;
     title: string;
@@ -243,11 +245,14 @@ export default async function LessonPage({
         <article className="bg-white rounded-2xl border border-gray-200 shadow-sm px-8 py-8">
           {isAddon ? (
             <AddonLessonBody
+              key={lesson.documentId}
               lessonDocumentId={lesson.documentId}
               preview={lesson.body_markdown ?? ""}
               productId={addon?.id}
               priceKes={addon?.price}
             />
+          ) : lesson.is_premium ? (
+            <PlanLessonBody key={lesson.documentId} lessonDocumentId={lesson.documentId} preview={lesson.body_markdown ?? ""} />
           ) : lesson.body_markdown ? (
             <div className="prose prose-sm max-w-none text-gray-700 leading-relaxed whitespace-pre-wrap font-sans">
               {lesson.body_markdown}
@@ -261,6 +266,7 @@ export default async function LessonPage({
         <LessonActions
           lessonId={lesson.id}
           isPremium={!isAddon && lesson.is_premium}
+          requiredTier={lesson.tier === "intermediary" ? "intermediary" : "premium"}
           prevHref={prevHref}
           nextHref={nextHref}
           prevLabel={

@@ -22,6 +22,9 @@ export interface CourseLesson {
   title: string;
   membersBody: string | null;
   courseDocumentId: string | null;
+  isAddon?: boolean;
+  isPremium?: boolean;
+  tier?: string | null;
 }
 
 /** On sale: switched on, and there is a file to hand over (ours, or Dexter's while it has not been moved). */

@@ -394,3 +394,48 @@ describe('library', () => {
     expect(status.library).toEqual([expect.objectContaining({ id: 'forex', course_id: 'c-forex' })]);
   });
 });
+
+describe('premium lessons of a plan course', () => {
+  const lesson = { documentId: 'l9', title: 'Brokers', membersBody: 'the full lesson', courseDocumentId: 'c-guide', isAddon: false, isPremium: true, tier: 'premium' };
+
+  function stubCms(over: Record<string, unknown> = {}) {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { ...lesson, ...over } }) }) as unknown as typeof fetch;
+  }
+
+  function member(subscription: unknown, orgMembership: unknown = null) {
+    const prisma = mockPrisma();
+    prisma.user.findUnique.mockResolvedValue({ id: 'u1', email: 'm@example.com', subscription, orgMembership });
+    return prisma;
+  }
+
+  const read = (prisma: ReturnType<typeof mockPrisma>) => makeService(prisma).courseLesson('u1', 'l9');
+
+  it('gives the text to a premium member, and to a member of a licensed organisation', async () => {
+    stubCms();
+    await expect(read(member({ tier: 'premium', status: 'active' }))).resolves.toEqual({ title: 'Brokers', body: 'the full lesson' });
+    const licence = { status: 'active', currentPeriodEnd: new Date(Date.now() + 86_400_000) };
+    await expect(read(member(null, { org: { license: licence } }))).resolves.toMatchObject({ body: 'the full lesson' });
+  });
+
+  it('refuses free and intermediary members', async () => {
+    stubCms();
+    for (const subscription of [null, { tier: 'free', status: 'active' }, { tier: 'intermediary', status: 'active' }]) {
+      await expect(read(member(subscription))).rejects.toMatchObject({ response: { code: 'TIER_REQUIRED', requiredTier: 'premium' } });
+    }
+  });
+
+  it('follows a lesson marked for intermediary', async () => {
+    stubCms({ tier: 'intermediary' });
+    await expect(read(member({ tier: 'intermediary', status: 'active' }))).resolves.toMatchObject({ body: 'the full lesson' });
+  });
+
+  it('has nothing for a lesson that is not premium', async () => {
+    stubCms({ isPremium: false });
+    await expect(read(member({ tier: 'premium', status: 'active' }))).rejects.toThrow('no members-only text');
+  });
+
+  it('never treats an answer without the add-on flag as a plan lesson', async () => {
+    stubCms({ isAddon: undefined });
+    await expect(read(member({ tier: 'premium', status: 'active' }))).rejects.toThrow('not part of an add-on');
+  });
+});

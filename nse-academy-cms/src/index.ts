@@ -1,5 +1,6 @@
 import type { Core } from '@strapi/strapi';
 import { keepPublishDate } from './utils/keep-publish-date';
+import { lockLessonsOnSave, lockStoredLessons } from './utils/lesson-lock';
 
 export default {
   /**
@@ -10,6 +11,7 @@ export default {
    */
   register({ strapi }: { strapi: Core.Strapi }) {
     keepPublishDate(strapi);
+    lockLessonsOnSave(strapi);
   },
 
   /**
@@ -19,5 +21,7 @@ export default {
    * This gives you an opportunity to set up your data model,
    * run jobs, or perform some special logic.
    */
-  bootstrap(/* { strapi }: { strapi: Core.Strapi } */) {},
+  async bootstrap({ strapi }: { strapi: Core.Strapi }) {
+    await lockStoredLessons(strapi);
+  },
 };

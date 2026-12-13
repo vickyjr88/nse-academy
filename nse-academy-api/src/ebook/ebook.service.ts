@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { computeEffectiveTier, TIER_LEVEL } from '../auth/effective-tier.util';
 import { ConfigService } from '@nestjs/config';
 import { BrevoService } from '../brevo/brevo.service';
 import { PaystackService } from '../paystack/paystack.service';
@@ -23,7 +24,7 @@ import { InitializePurchaseDto } from './dto/initialize-purchase.dto';
 import { Prisma } from '@prisma/client';
 import { AdminNotifierService } from '../admin-notifier/admin-notifier.service';
 import { publicSiteUrl } from '../site-url';
-import { CatalogueService, isSellable } from './catalogue.service';
+import { CatalogueService, isSellable, type CourseLesson } from './catalogue.service';
 
 export interface EbookPurchaseResult {
   success: true;
@@ -483,6 +484,8 @@ export class EbookService {
   async courseLesson(userId: string, lessonDocumentId: string) {
     const lesson = await this.catalogue.courseLesson(lessonDocumentId);
     if (!lesson?.courseDocumentId) throw new NotFoundException('That lesson could not be found.');
+    // Only a clear "not an add-on" goes by plan, so a missing answer can never open a paid add-on to subscribers.
+    if (lesson.isAddon === false) return this.planLesson(userId, lesson);
     const product = await this.catalogue.findByCourse(lesson.courseDocumentId);
     if (!product) throw new NotFoundException('That lesson is not part of an add-on.');
 
@@ -509,6 +512,27 @@ export class EbookService {
       );
     }
     return { title: lesson.title, body: lesson.membersBody };
+  }
+
+  /** A premium lesson of a course that comes with a plan: the reader's plan decides, as for every paid feature. */
+  private async planLesson(userId: string, lesson: CourseLesson) {
+    if (!lesson.isPremium) throw new NotFoundException('That lesson has no members-only text.');
+    const requiredTier = lesson.tier === 'intermediary' ? 'intermediary' : 'premium';
+    const { effectiveTier } = await computeEffectiveTier(this.prisma, userId);
+    if (TIER_LEVEL[effectiveTier] < TIER_LEVEL[requiredTier]) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.FORBIDDEN,
+          code: 'TIER_REQUIRED',
+          message: `This lesson requires the ${requiredTier} plan.`,
+          requiredTier,
+          currentTier: effectiveTier,
+        },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    // Null for a lesson so short that the public text is all of it.
+    return { title: lesson.title, body: lesson.membersBody ?? null };
   }
 
   async getGuestAccessInfo(token: string) {

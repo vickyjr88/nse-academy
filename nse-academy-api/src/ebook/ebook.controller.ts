@@ -55,7 +55,7 @@ export class EbookController {
   @Get('course-lesson/:documentId')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
-  @ApiOperation({ summary: 'Members-only text of an add-on lesson' })
+  @ApiOperation({ summary: 'Members-only text of a premium or add-on lesson' })
   courseLesson(
     @Req() req: { user: { id: string } },
     @Param('documentId') documentId: string,

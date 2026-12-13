@@ -19,6 +19,10 @@ export default factories.createCoreController('api::lesson.lesson', ({ strapi })
         title: lesson.title,
         membersBody: lesson.members_body ?? null,
         courseDocumentId: lesson.module?.course?.documentId ?? null,
+        // What the API needs to decide who may read it: an add-on is bought, everything else goes by plan.
+        isAddon: lesson.module?.course?.is_addon === true,
+        isPremium: lesson.is_premium !== false,
+        tier: lesson.tier ?? null,
       },
     };
   },

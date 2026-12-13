@@ -60,10 +60,10 @@ class Shelf {
   factory Shelf.fromJson(dynamic json) => Shelf(_maps((json as Map)['library']).map(OwnedBook.fromJson).toList());
 }
 
-/// The full text of an add-on lesson, or the news that it has not been bought.
-class AddonLesson {
-  const AddonLesson.open(this.body) : locked = false;
-  const AddonLesson.locked()
+/// The full text of a paid lesson (premium, or part of an add-on), or the news that this member may not read it.
+class MembersLesson {
+  const MembersLesson.open(this.body) : locked = false;
+  const MembersLesson.locked()
       : body = null,
         locked = true;
   final String? body;

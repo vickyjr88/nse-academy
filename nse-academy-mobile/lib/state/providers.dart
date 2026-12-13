@@ -324,10 +324,11 @@ final shelfProvider = FutureProvider<Shelf>((ref) async {
   if (id == null) return const Shelf();
   return ref.watch(storeRepositoryProvider).shelf(id);
 });
-final addonLessonProvider = FutureProvider.autoDispose.family<AddonLesson, String>((ref, documentId) {
+final membersLessonProvider = FutureProvider.autoDispose.family<MembersLesson, String>((ref, documentId) {
   ref.watch(_memberIdProvider);
   ref.watch(shelfProvider);
-  return ref.watch(storeRepositoryProvider).addonLesson(documentId);
+  ref.watch(tierProvider);
+  return ref.watch(storeRepositoryProvider).membersLesson(documentId);
 });
 
 /// Unread notification count for the badge. 0 when signed out or below the plan that has alerts.

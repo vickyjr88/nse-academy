@@ -4,7 +4,7 @@ import '../../core/json_cache.dart';
 import '../models/store.dart';
 import 'auth_repository.dart';
 
-/// The ebook store, the member's library, add-on lessons and the Stocks, Forex and Crypto hubs.
+/// The ebook store, the member's library, paid lessons and the Stocks, Forex and Crypto hubs.
 class StoreRepository {
   StoreRepository(this._api, this._cache, this._tokens);
   final ApiClient _api;
@@ -37,13 +37,13 @@ class StoreRepository {
     return Uri.parse(url);
   }
 
-  Future<AddonLesson> addonLesson(String lessonDocumentId) async {
+  Future<MembersLesson> membersLesson(String lessonDocumentId) async {
     try {
       final j = await _api.getJson(_uri('ebook/course-lesson/${Uri.encodeComponent(lessonDocumentId)}'), headers: await _auth());
-      return AddonLesson.open(j is Map ? j['body'] as String? : null);
+      return MembersLesson.open(j is Map ? j['body'] as String? : null);
     } on ApiException catch (e) {
-      // 403 is "not bought"; 401 is "not signed in". Both show the preview and the way in.
-      if (e.statusCode == 403 || e.statusCode == 401) return const AddonLesson.locked();
+      // 403 is "not bought" or "not on the plan"; 401 is "not signed in". Both show the preview and the way in.
+      if (e.statusCode == 403 || e.statusCode == 401) return const MembersLesson.locked();
       rethrow;
     }
   }

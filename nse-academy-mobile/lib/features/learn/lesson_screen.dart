@@ -78,15 +78,20 @@ class _LessonBody extends ConsumerWidget {
     // Held directly: the reading callbacks also run while this screen is closing, when `ref` can no longer be used.
     final progress = ref.read(progressProvider.notifier);
 
-    // The full text of an add-on lesson comes from the API, which checks the purchase; the CMS only holds the preview.
-    final full = owned ? ref.watch(addonLessonProvider(cur.documentId)) : null;
-    final fullBody = full?.value?.body;
+    // The CMS only holds a preview of a paid lesson. The full text comes from the API, which checks the purchase
+    // (add-on courses) or the plan (premium lessons).
+    final membersOnly = course.isAddon || cur.isPremium;
+    final full = (course.isAddon ? owned : cur.isPremium) ? ref.watch(membersLessonProvider(cur.documentId)) : null;
+    // No separate full text means the public text is the whole lesson.
+    final fullBody = full?.value?.body ?? (full?.value?.locked == false ? ref.watch(lessonProvider(cur.id)).value?.value.body : null);
+    // The server can refuse a plan this phone still believes in, one that has just lapsed for instance.
+    final refused = !course.isAddon && (full?.value?.locked ?? false);
     // Reading a preview is not reading the lesson, so it counts toward nothing.
-    final counts = !course.isAddon || (owned && fullBody != null);
+    final counts = !membersOnly || fullBody != null;
 
     return ReadingScaffold(
       title: module?.title ?? course.title,
-      ready: async.hasValue && (!owned || (full?.hasValue ?? false)),
+      ready: async.hasValue && (full == null || full.hasValue),
       onProgress: (p) {
         if (!counts) return;
         progress.setLessonProgress(courseId: course.id, lesson: cur, progress: p);
@@ -119,9 +124,10 @@ class _LessonBody extends ConsumerWidget {
           data: (d) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (d.fromCache) CachedBanner(fetchedAt: d.fetchedAt),
             // Add-on lessons are written as plain text, line breaks and all, which is how the website shows them.
-            if (course.isAddon) Text(fullBody ?? d.value.body, style: AppText.body(c.textPrimary).copyWith(height: 1.6)) else MarkdownView(reflowPlainText(d.value.body)),
+            if (course.isAddon) Text(fullBody ?? d.value.body, style: AppText.body(c.textPrimary).copyWith(height: 1.6)) else MarkdownView(reflowPlainText(fullBody ?? d.value.body)),
             if (full != null && full.isLoading) const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator())),
-            if (full != null && full.hasError && !full.isLoading) ErrorState(error: full.error!, onRetry: () => ref.invalidate(addonLessonProvider(cur.documentId))),
+            if (full != null && full.hasError && !full.isLoading) ErrorState(error: full.error!, onRetry: () => ref.invalidate(membersLessonProvider(cur.documentId))),
+            if (refused) Padding(padding: const EdgeInsets.only(top: 20), child: UpgradeCard(required: CourseAccess.requiredTier(course), signedIn: ref.watch(authProvider).value?.signedIn ?? false, title: 'The rest of this lesson needs a plan')),
             if (course.isAddon && !owned && !(shelf?.isLoading ?? false)) Padding(padding: const EdgeInsets.only(top: 20), child: AddonOffer(courseDocumentId: course.documentId, lesson: true)),
           ]),
         ),

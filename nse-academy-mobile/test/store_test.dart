@@ -56,10 +56,14 @@ class _Gateway implements BillingGateway {
 }
 
 class _Api {
-  _Api({this.ownsForex = false, this.playStatus = 'owned', this.topicsUp = true});
+  _Api({this.ownsForex = false, this.playStatus = 'owned', this.topicsUp = true, this.tier = 'intermediary', this.serverTier});
   bool ownsForex;
   final String playStatus;
   final bool topicsUp;
+
+  /// The plan the phone is told about, and the one the server enforces when they differ.
+  final String tier;
+  final String? serverTier;
   final alerts = <Map<String, dynamic>>[
     {'id': 'al1', 'ticker': 'SCOM', 'targetPrice': 30, 'direction': 'ABOVE', 'status': 'triggered', 'triggeredAt': '2026-12-01T10:00:00.000Z'},
   ];
@@ -83,14 +87,17 @@ class _Api {
       return member({'library': [if (ownsForex) {'id': 'b-forex', 'name': 'The Forex Blueprint', 'thumbnail': null, 'course_id': 'doc-forex'}]});
     }
     if (p == '/ebook/course-lesson/les-21') return ownsForex ? member({'title': 'The screenshot', 'body': 'FULL TEXT: here is the whole lesson.'}) : _json({'message': 'Buy this course add-on to read the lesson.'}, 403);
+    if (p == '/ebook/course-lesson/les-13') {
+      return (serverTier ?? tier) == 'premium' ? member({'title': 'Brokers', 'body': 'FULL TEXT: every broker, compared.'}) : _json({'code': 'TIER_REQUIRED', 'message': 'This lesson requires the premium plan.'}, 403);
+    }
     if (p == '/ebook/download/b-forex') return member({'download_url': 'https://api.example/ebook/file/t'});
     if (p == '/ebook/play/verify') {
       if (playStatus == 'owned') ownsForex = true;
       return member({'status': playStatus, 'productId': 'b-forex'});
     }
     if (p == '/payments/google/config') return member({'enabled': true, 'accountId': 'acct-hash', 'products': <String>[]});
-    if (p == '/users/me') return member({'id': 'u1', 'email': 'jane@example.com', 'name': 'Jane Doe', 'effectiveTier': 'intermediary', 'subscription': {'tier': 'intermediary'}, 'emailVerifiedAt': '2026-12-01T10:00:00.000Z'});
-    if (p == '/payments/status') return _json({'effectiveTier': 'intermediary', 'tier': 'intermediary'});
+    if (p == '/users/me') return member({'id': 'u1', 'email': 'jane@example.com', 'name': 'Jane Doe', 'effectiveTier': tier, 'subscription': {'tier': tier}, 'emailVerifiedAt': '2026-12-01T10:00:00.000Z'});
+    if (p == '/payments/status') return _json({'effectiveTier': tier, 'tier': tier});
     if (p == '/alerts' && r.method == 'GET') return member(alerts);
     if (p == '/alerts/al1' && r.method == 'PATCH') {
       alerts.first.addAll({...jsonDecode(r.body) as Map<String, dynamic>, 'status': 'pending'});
@@ -111,7 +118,7 @@ final _courses = {
   'data': [
     {
       'id': 1, 'documentId': 'doc-guide', 'title': "The Complete Investor's Guide", 'description': '', 'is_addon': null,
-      'modules': [{'id': 11, 'title': 'Chapter 1', 'order': 1, 'lessons': [{'id': 12, 'documentId': 'les-12', 'title': 'Why invest', 'duration_minutes': 3, 'is_premium': false}]}],
+      'modules': [{'id': 11, 'title': 'Chapter 1', 'order': 1, 'lessons': [{'id': 12, 'documentId': 'les-12', 'title': 'Why invest', 'duration_minutes': 3, 'is_premium': false}, {'id': 13, 'documentId': 'les-13', 'title': 'Choosing a broker', 'duration_minutes': 3, 'is_premium': true}]}],
     },
     {
       'id': 2, 'documentId': 'doc-forex', 'title': 'Forex: The Honest Blueprint', 'description': 'Start smart.', 'is_addon': true,
@@ -315,6 +322,36 @@ void main() {
       expect(find.textContaining('FULL TEXT'), findsOneWidget);
       expect(find.textContaining('PREVIEW:'), findsNothing);
       expect(find.textContaining('comes with the course'), findsNothing);
+    });
+  });
+
+  group('premium lessons', () {
+    testWidgets('a premium member gets the whole lesson from the API', (tester) async {
+      final api = _Api(tier: 'premium');
+      await _launch(tester, api);
+      await _open(tester, '/lesson/1/13');
+      expect(find.textContaining('FULL TEXT'), findsOneWidget);
+      expect(find.textContaining('PREVIEW:'), findsNothing);
+      // A lesson that counts offers to be marked done, or has marked itself once read to the end.
+      expect(find.textContaining(RegExp('Mark as done|Lesson complete')), findsOneWidget);
+      expect(api.calls('GET', '/ebook/course-lesson/les-13'), isNotEmpty);
+    });
+
+    testWidgets('a plan the server no longer honours shows the preview and the way to renew', (tester) async {
+      await _launch(tester, _Api(tier: 'premium', serverTier: 'free'));
+      await _open(tester, '/lesson/1/13');
+      expect(find.textContaining('PREVIEW:'), findsOneWidget);
+      expect(find.textContaining('FULL TEXT'), findsNothing);
+      expect(find.text('The rest of this lesson needs a plan'), findsOneWidget);
+      expect(find.text('Mark as done'), findsNothing);
+    });
+
+    testWidgets('a free lesson is read from the CMS and never asks the API', (tester) async {
+      final api = _Api(tier: 'premium');
+      await _launch(tester, api);
+      await _open(tester, '/lesson/1/12');
+      expect(find.textContaining('PREVIEW:'), findsOneWidget);
+      expect(api.calls('GET', '/ebook/course-lesson/les-12'), isEmpty);
     });
   });
 

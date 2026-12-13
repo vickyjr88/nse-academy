@@ -84,6 +84,12 @@ What's new: follow stocks on a Watchlist for your evening digest. A dividend cal
 What's new: dedicated Stocks, Forex and Crypto pages with checked facts and sources. An ebook store: buy through Google Play, then find your books in My library and download them. Forex and crypto courses, with a preview of every lesson. Links inside articles now open in the app, and you can edit a price alert.
 ```
 
+### Release notes, version 1.3.1 (500)
+
+```
+Update to read premium lessons: the full text of the Investor's Guide course now comes straight from your account. Older versions of the app show only a preview of those lessons.
+```
+
 ## Graphics
 
 | Play field | File | Size |

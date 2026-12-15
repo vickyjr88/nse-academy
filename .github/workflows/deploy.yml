@@ -33,26 +33,9 @@ jobs:
             git fetch --prune origin
             git reset --hard origin/main
 
-            # The running containers keep serving the site while the new images build. They are not stopped first:
-            # a build takes about ten minutes, and if it fails the old site simply stays up.
-            # One image at a time, because the server is also running the live site and other apps.
-            echo "==> Building images"
-            build() { docker compose build --pull api && docker compose build --pull cms && docker compose build --pull web; }
-            if ! build; then
-              echo "==> Build failed, clearing BuildKit cache and retrying once"
-              docker builder prune -af
-              build
-            fi
-
-            # Replaces only the containers whose image or settings changed, so the gap is a restart, not a rebuild.
-            echo "==> Starting the new containers"
-            docker compose up -d
-
-            echo "==> Pruning dangling images"
-            docker image prune -f
-
-            echo "==> Container status"
-            docker compose ps
+            # Blue/green: builds the copy of the app that is not serving, starts it beside the live one, waits until it answers, points
+            # nginx at it, then stops the old copy. The site stays up throughout. See scripts/deploy.sh and PRODUCTION.md.
+            bash scripts/deploy.sh
 
       - name: Wait for API to become healthy
         env:

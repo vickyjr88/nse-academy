@@ -185,13 +185,29 @@ server {
 
 ## 6. Maintenance & Updates
 
-### Updating the Code
-To pull updates and rebuild:
-```bash
-git pull origin main
-docker compose build
-docker compose up -d
-```
+### Updating the Code (no downtime)
+Pushing to `main` runs the deploy workflow, which runs `scripts/deploy.sh` on the server. To deploy by hand, run the same script
+from the checkout (`git pull origin main && bash scripts/deploy.sh`). Do not use a bare `docker compose up -d` to roll out changes.
+
+There are two copies of the app, **blue** (`api`, `cms`, `web`, ports 3011/1337/3010) and **green** (`api-green`, `cms-green`,
+`web-green`, ports 13011/11337/13010 on loopback). One serves the site. The script builds the other, starts it next to the live one,
+waits until its API, CMS and web all answer, points nginx at it (a reload keeps open connections), checks the sites through nginx,
+waits 30 seconds for open requests to finish, then stops the old copy. If anything fails before the switch, the live copy is
+untouched. The database is never stopped or recreated, and both copies share it and the uploads volume.
+
+- **Which copy is live:** `cat /etc/nginx/conf.d/nse-academy-upstreams.conf` (`127.0.0.1:13011` means green).
+- **Roll back to the previous copy** (stopped, not removed, until the next deploy replaces it): start it with
+  `docker compose --profile green start <its services>`, then write the other colour into the upstream file as the script does
+  and `systemctl reload nginx`, then stop the one you left. Both must never be left running, because both would run the scheduled jobs.
+- **Container names** depend on the live copy: `nse-academy-api-1` (blue) or `nse-academy-api-green-1` (green), likewise `cms`, `web`.
+- **Changed `.env` or a build argument?** Run the script; it rebuilds (cached) and swaps, so the change goes live without a gap.
+- **Schema changes** run when the new copy starts, while the old copy still serves for about a minute. Keep migrations
+  backwards compatible (add, don't drop or rename in the same release).
+
+**One-time server setup** (already done on idw-vps): the nginx sites for nseacademy.co.ke, api./admin.nseacademy.co.ke and
+nseacademy-api./nseacademy-admin.vitaldigitalmedia.net use `proxy_pass http://nse_web;`, `http://nse_api;` and `http://nse_cms;`,
+and `/etc/nginx/conf.d/nse-academy-upstreams.conf` defines those three upstreams (the script rewrites it). Seed it with
+`scripts/nginx-nse-academy-upstreams.conf`, which points at blue.
 
 ### Backups
 Regularly backup the `./postgres-data` and `./cms-data` directories.

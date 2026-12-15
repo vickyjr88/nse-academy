@@ -18,14 +18,14 @@ services:
       timeout: 5s
       retries: 5
 
-  api:
+  api: &api
     build:
       context: ./nse-academy-api
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
       - '3011:3011'
-    environment:
+    environment: &api-env
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/nse_academy_api
       JWT_SECRET: ${JWT_SECRET:-change_me_in_production}
       JWT_EXPIRY: 7d
@@ -76,7 +76,7 @@ services:
       postgres:
         condition: service_healthy
 
-  cms:
+  cms: &cms
     build:
       context: ./nse-academy-cms
       dockerfile: Dockerfile
@@ -89,7 +89,7 @@ services:
     restart: unless-stopped
     ports:
       - '1337:1337'
-    environment:
+    environment: &cms-env
       DATABASE_CLIENT: postgres
       DATABASE_HOST: postgres
       DATABASE_PORT: 5432
@@ -112,7 +112,7 @@ services:
     volumes:
       - cms_uploads:/opt/app/public/uploads
 
-  web:
+  web: &web
     build:
       context: ./nse-academy-web
       dockerfile: Dockerfile
@@ -131,7 +131,7 @@ services:
     restart: unless-stopped
     ports:
       - '3010:3010'
-    environment:
+    environment: &web-env
       NEXT_PUBLIC_API_URL: ${API_PUBLIC_URL:-https://api.nseacademy.co.ke}
       NEXT_PUBLIC_CMS_URL: ${CMS_PUBLIC_URL:-https://admin.nseacademy.co.ke}
       CMS_API_TOKEN: ${CMS_API_TOKEN}
@@ -147,6 +147,43 @@ services:
     depends_on:
       - api
       - cms
+
+  # Blue/green deploys (scripts/deploy.sh). The services above are "blue"; these are an identical second copy, "green", that talks only
+  # to its own copy of the other two (api-green, cms-green). A deploy builds and starts the colour that is not serving, waits until it
+  # answers, points nginx at it (nginx reloads without dropping a connection), then stops the old colour, so the site never goes down.
+  # Both share the one database and the uploads volume. Only the deploy script starts and stops these: `docker compose up -d` leaves
+  # them alone (profile), and blue/green must never both be left running, because both would then run the scheduled jobs.
+  api-green:
+    <<: *api
+    profiles: [green]
+    # Loopback only, unlike blue: nginx is the only thing that needs to reach it.
+    ports:
+      - '127.0.0.1:13011:3011'
+    environment:
+      <<: *api-env
+      CMS_URL: http://cms-green:1337
+
+  cms-green:
+    <<: *cms
+    profiles: [green]
+    ports:
+      - '127.0.0.1:11337:1337'
+    environment:
+      <<: *cms-env
+      NSE_API_URL: http://api-green:3011
+
+  web-green:
+    <<: *web
+    profiles: [green]
+    ports:
+      - '127.0.0.1:13010:3010'
+    environment:
+      <<: *web-env
+      CMS_INTERNAL_URL: http://cms-green:1337
+      API_INTERNAL_URL: http://api-green:3011
+    depends_on:
+      - api-green
+      - cms-green
 
 volumes:
   postgres_data:

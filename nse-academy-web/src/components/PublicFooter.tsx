@@ -23,6 +23,7 @@ export default function PublicFooter() {
           <Link href="/stocks" className="hover:text-gray-600 transition-colors">Stocks</Link>
           <Link href="/forex" className="hover:text-gray-600 transition-colors">Forex</Link>
           <Link href="/crypto" className="hover:text-gray-600 transition-colors">Crypto</Link>
+          <Link href="/derivatives" className="hover:text-gray-600 transition-colors">Derivatives</Link>
           <Link href="/companies" className="hover:text-gray-600 transition-colors">Companies</Link>
           <Link href="/market-report" className="hover:text-gray-600 transition-colors">Market Report</Link>
           <Link href="/heatmap" className="hover:text-gray-600 transition-colors">Heatmap</Link>

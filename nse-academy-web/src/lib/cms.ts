@@ -238,6 +238,7 @@ export const CATEGORIES = [
   "Investor Education",
   "Forex",
   "Crypto",
+  "Derivatives",
 ] as const;
 
 export type Category = typeof CATEGORIES[number];

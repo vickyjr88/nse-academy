@@ -5,7 +5,8 @@ import PublicFooter from "@/components/PublicFooter";
 import DerivBotLabCard from "@/components/DerivBotLabCard";
 import { getArticles } from "@/lib/cms";
 import { getDigitalProducts } from "@/lib/dexter";
-import { CHECKED_ON, CHECKED_ON_LABEL, TOPICS, type TopicSlug } from "@/lib/topics";
+import { CHECKED_ON, CHECKED_ON_LABEL, TOPICS, type Source, type TopicSlug } from "@/lib/topics";
+import type { Article } from "@/lib/cms";
 import { SITE_NAME, SITE_URL, abs, breadcrumbJsonLd, faqJsonLd, jsonLdString } from "@/lib/seo";
 
 export function topicMetadata(slug: TopicSlug): Metadata {
@@ -23,10 +24,56 @@ export function topicMetadata(slug: TopicSlug): Metadata {
 const date = (iso: string) =>
   new Date(iso).toLocaleDateString("en-KE", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Nairobi" });
 
+function Facts({ facts }: { facts: { text: string; source: Source }[] }) {
+  return (
+    <ul className="space-y-4">
+      {facts.map((f) => (
+        <li key={f.text} className="text-gray-700">
+          <p>{f.text}</p>
+          <a href={f.source.url} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 hover:underline">
+            Source: {f.source.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ArticleCards({ articles }: { articles: Article[] }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      {articles.map((a) => (
+        <article key={a.id} className="group border border-gray-100 rounded-2xl p-6 hover:border-emerald-200 hover:shadow-md transition-all">
+          <Link href={`/blog/${a.slug}`} className="flex flex-col h-full">
+            {a.cover_image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={a.cover_image.url.startsWith("http") ? a.cover_image.url : `${process.env.NEXT_PUBLIC_CMS_URL}${a.cover_image.url}`}
+                alt={a.cover_image.alternativeText ?? a.title}
+                loading="lazy"
+                className="w-full aspect-[1200/630] object-cover rounded-xl mb-4 bg-gray-100"
+              />
+            )}
+            <h3 className="font-bold text-gray-900 text-lg leading-snug mb-2 group-hover:text-emerald-700 transition-colors">{a.title}</h3>
+            {a.excerpt && <p className="text-sm text-gray-500 mb-4 flex-1">{a.excerpt}</p>}
+            <p className="text-xs text-gray-400">
+              <time dateTime={a.publishedAt}>{date(a.publishedAt)}</time> · {a.read_time_minutes} min read
+            </p>
+          </Link>
+        </article>
+      ))}
+    </div>
+  );
+}
+
 export default async function TopicHub({ slug }: { slug: TopicSlug }) {
   const t = TOPICS[slug];
   const others = Object.values(TOPICS).filter((o) => o.slug !== slug);
   const [{ articles }, ebooks] = await Promise.all([getArticles({ category: t.category, limit: 100 }), getDigitalProducts()]);
+  const checkedLabel = t.checkedOnLabel ?? CHECKED_ON_LABEL;
+  const tagged = (a: Article, tag: string) => (a.tags ?? []).some((x) => x.trim().toLowerCase() === tag.toLowerCase());
+  const halfTags = (t.halves ?? []).map((h) => h.tag);
+  const startHere = t.halves ? articles.filter((a) => !halfTags.some((tag) => tagged(a, tag))) : articles;
   const guide = ebooks.find((b) => t.ebookMatch.test(b.name)) ?? null;
 
   const jsonLd = [
@@ -67,48 +114,47 @@ export default async function TopicHub({ slug }: { slug: TopicSlug }) {
         </header>
 
         <section aria-label="Key facts" className="mt-10 bg-emerald-50 border border-emerald-100 rounded-3xl p-6 sm:p-8">
-          <h2 className="text-lg font-bold text-gray-900 mb-4">Key facts, checked {CHECKED_ON_LABEL}</h2>
-          <ul className="space-y-4">
-            {t.facts.map((f) => (
-              <li key={f.text} className="text-gray-700">
-                <p>{f.text}</p>
-                <a href={f.source.url} target="_blank" rel="noopener noreferrer" className="text-sm text-emerald-700 hover:underline">
-                  Source: {f.source.label}
-                </a>
-              </li>
-            ))}
-          </ul>
+          <h2 className="text-lg font-bold text-gray-900 mb-4">Key facts, checked {checkedLabel}</h2>
+          <Facts facts={t.facts} />
         </section>
 
-        <section className="mt-16">
-          <h2 className="text-2xl font-bold text-gray-900 mb-6">{t.guidesHeading}</h2>
-          {articles.length === 0 ? (
-            <p className="text-gray-500">The first articles are on their way.</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {articles.map((a) => (
-                <article key={a.id} className="group border border-gray-100 rounded-2xl p-6 hover:border-emerald-200 hover:shadow-md transition-all">
-                  <Link href={`/blog/${a.slug}`} className="flex flex-col h-full">
-                    {a.cover_image && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={a.cover_image.url.startsWith("http") ? a.cover_image.url : `${process.env.NEXT_PUBLIC_CMS_URL}${a.cover_image.url}`}
-                        alt={a.cover_image.alternativeText ?? a.title}
-                        loading="lazy"
-                        className="w-full aspect-[1200/630] object-cover rounded-xl mb-4 bg-gray-100"
-                      />
-                    )}
-                    <h3 className="font-bold text-gray-900 text-lg leading-snug mb-2 group-hover:text-emerald-700 transition-colors">{a.title}</h3>
-                    {a.excerpt && <p className="text-sm text-gray-500 mb-4 flex-1">{a.excerpt}</p>}
-                    <p className="text-xs text-gray-400">
-                      <time dateTime={a.publishedAt}>{date(a.publishedAt)}</time> · {a.read_time_minutes} min read
-                    </p>
-                  </Link>
-                </article>
+        {t.halves ? (
+          <>
+            <nav aria-label="Sections" className="mt-10 flex flex-wrap gap-3">
+              {t.halves.map((h) => (
+                <a key={h.id} href={`#${h.id}`} className="rounded-full border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">
+                  {h.heading}
+                </a>
               ))}
-            </div>
-          )}
-        </section>
+            </nav>
+            {startHere.length > 0 && (
+              <section className="mt-16">
+                <h2 className="text-2xl font-bold text-gray-900 mb-6">Start here</h2>
+                <ArticleCards articles={startHere} />
+              </section>
+            )}
+            {t.halves.map((h) => {
+              const items = articles.filter((a) => tagged(a, h.tag));
+              return (
+                <section key={h.id} id={h.id} className="mt-16 scroll-mt-24">
+                  <h2 className="text-2xl font-bold text-gray-900 mb-3">{h.heading}</h2>
+                  <p className="text-gray-600 max-w-3xl mb-6">{h.intro}</p>
+                  <div className="rounded-3xl border border-gray-200 p-6 sm:p-8 mb-8">
+                    <h3 className="text-lg font-bold text-gray-900 mb-4">What the sources say, checked {checkedLabel}</h3>
+                    <Facts facts={h.facts} />
+                  </div>
+                  {items.length > 0 && <ArticleCards articles={items} />}
+                  {h.derivCard && <DerivBotLabCard placement="derivatives_hub" variant="compact" />}
+                </section>
+              );
+            })}
+          </>
+        ) : (
+          <section className="mt-16">
+            <h2 className="text-2xl font-bold text-gray-900 mb-6">{t.guidesHeading}</h2>
+            {articles.length === 0 ? <p className="text-gray-500">The first articles are on their way.</p> : <ArticleCards articles={articles} />}
+          </section>
+        )}
 
         {t.tools && (
           <section className="mt-16">

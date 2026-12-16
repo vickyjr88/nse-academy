@@ -45,7 +45,7 @@ export async function GET() {
   ];
 
   topics.forEach((t, i) => {
-    lines.push(`## ${t.heading}`, "", `${t.question} ${t.answer} (Checked ${CHECKED_ON_LABEL}.)`, "");
+    lines.push(`## ${t.heading}`, "", `${t.question} ${t.answer} (Checked ${t.checkedOnLabel ?? CHECKED_ON_LABEL}.)`, "");
     for (const f of t.facts) lines.push(`- ${f.text} Source: ${f.source.url}`);
     lines.push("", `- [${t.heading}: overview](${abs(`/${t.slug}`)})`);
     for (const a of topicArticles[i].articles) lines.push(`- [${a.title}](${abs(`/blog/${a.slug}`)})${a.excerpt ? `: ${a.excerpt}` : ""}`);

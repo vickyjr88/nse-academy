@@ -16,6 +16,7 @@ const categories = [
   { label: "Investor Education", bg: "#eef2ff", color: "#4338ca" },
   { label: "Forex", bg: "#f0f9ff", color: "#0369a1" },
   { label: "Crypto", bg: "#fff1f2", color: "#be123c" },
+  { label: "Derivatives", bg: "#f5f3ff", color: "#6d28d9" },
 ];
 
 export default function Image() {

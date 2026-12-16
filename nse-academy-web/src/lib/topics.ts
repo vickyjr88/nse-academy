@@ -1,20 +1,31 @@
-// The Stocks, Forex and Crypto content hubs. Every legal or licensing statement here carries its source, and the page says when
+// The Stocks, Forex, Crypto and Derivatives content hubs. Every legal or licensing statement here carries its source, and the page says when
 // it was checked. When a fact changes, change it here and move CHECKED_ON.
 
 export const CHECKED_ON = "2026-12-11";
 export const CHECKED_ON_LABEL = "11 December 2026";
 
-export type TopicSlug = "stocks" | "forex" | "crypto";
+export type TopicSlug = "stocks" | "forex" | "crypto" | "derivatives";
 
 export interface Source {
   label: string;
   url: string;
 }
 
+export interface Half {
+  id: string;
+  /** The tag (case ignored) that puts an article in this half. */
+  tag: string;
+  heading: string;
+  intro: string;
+  facts: { text: string; source: Source }[];
+  /** Shows the Deriv Bot Lab card, with its disclosure, in this half. */
+  derivCard?: boolean;
+}
+
 export interface Topic {
   slug: TopicSlug;
   /** The blog category the hub lists, exactly as the CMS spells it. */
-  category: "Investor Education" | "Forex" | "Crypto";
+  category: "Investor Education" | "Forex" | "Crypto" | "Derivatives";
   /** True when the whole category belongs to this hub, so its articles and category filter point back here.
    *  Investor Education also carries the NSE course and plan offers, so the stocks hub only lists it. */
   ownsCategory: boolean;
@@ -28,6 +39,10 @@ export interface Topic {
   question: string;
   answer: string;
   facts: { text: string; source: Source }[];
+  /** When this hub's facts were last checked, if that differs from CHECKED_ON. */
+  checkedOnLabel?: string;
+  /** Splits the page into labelled halves. An article belongs to the half whose tag it carries; the rest sit under "Start here". */
+  halves?: Half[];
   faqs: { q: string; a: string }[];
   /** Picks the matching guide out of the ebook catalogue. */
   ebookMatch: RegExp;
@@ -62,6 +77,25 @@ const NSE_HOURS: Source = {
 const LICENSING_REGS: Source = {
   label: "Capital Markets (Licensing Requirements) Regulations, 2025, Kenya Law",
   url: "https://new.kenyalaw.org/akn/ke/act/ln/2025/197/eng@2025-12-11",
+};
+const DERIV_CHECKED = "16 December 2026";
+const NEXT_INDEX: Source = { label: "NSE NEXT: equity index futures", url: "https://www.nse.co.ke/derivatives/equity-index-futures/" };
+const NEXT_SSF: Source = { label: "NSE NEXT: single stock futures", url: "https://www.nse.co.ke/derivatives/single-stock-futures/" };
+const NEXT_OPTIONS_NOTICE: Source = {
+  label: "NSE market notice 003DER/NSE/2026, 16 June 2026",
+  url: "https://www.nse.co.ke/derivatives/wp-content/uploads/sites/6/2026/06/Market-Notice-Listing-of-Options-on-Futures-Contracts.pdf",
+};
+const NEXT_MARGIN_NOTICE: Source = {
+  label: "NSE market notice 004DER/NSE/2026, 11 September 2026",
+  url: "https://www.nse.co.ke/derivatives/wp-content/uploads/sites/6/2026/09/Initial-Margin-Review-September-2026.pdf",
+};
+const NEXT_FAQ: Source = { label: "NSE NEXT: frequently asked questions", url: "https://www.nse.co.ke/derivatives/faq/" };
+const DERIV_REGULATORY: Source = { label: "Deriv: regulatory information", url: "https://deriv.com/regulatory/" };
+const DERIV_SYNTHETIC: Source = { label: "Deriv: Synthetic Indices", url: "https://deriv.com/markets/synthetic/" };
+const DERIV_OPTIONS: Source = { label: "Deriv: options", url: "https://deriv.com/trade/options" };
+const ESMA_CFD: Source = {
+  label: "ESMA, Product Intervention Analysis: CFDs, 1 June 2018",
+  url: "https://www.esma.europa.eu/sites/default/files/library/esma50-162-215_product_intervention_analysis_cfds.pdf",
 };
 const INCOME_TAX: Source = { label: "Income Tax Act, Kenya Law", url: "https://new.kenyalaw.org/akn/ke/act/1973/16" };
 
@@ -198,6 +232,135 @@ export const TOPICS: Record<TopicSlug, Topic> = {
       },
     ],
     ebookMatch: /crypto/i,
+  },
+  derivatives: {
+    slug: "derivatives",
+    category: "Derivatives",
+    ownsCategory: true,
+    guidesHeading: "Derivatives guides and articles",
+    checkedOnLabel: DERIV_CHECKED,
+    metaTitle: "Derivatives in Kenya: NSE Futures, Options and Deriv Explained | NSE Academy",
+    metaDescription:
+      "Can you trade futures and options in Kenya? How the NSE derivatives market works, whether Deriv is licensed, and how much you can lose. Plain answers with official sources.",
+    heading: "Derivatives in Kenya",
+    question: "Can I trade derivatives in Kenya?",
+    answer:
+      "Yes, in two very different ways. The regulated route is the NSE's derivatives market, NEXT, through a licensed broker. Offshore platforms such as Deriv also accept Kenyans, but Deriv is not on any Capital Markets Authority (CMA) licence list, and on either route you can lose all the money you put in.",
+    facts: [
+      {
+        text: "The NSE's derivatives market, NEXT, trades equity index futures, single stock futures and options on single stock futures, all settled in cash.",
+        source: NEXT_INDEX,
+      },
+      { text: "Gains and losses on NEXT futures are worked out and settled every day, not only when you close the position.", source: NEXT_SSF },
+      {
+        text: "Online forex trading, which the regulations say includes contracts for difference (CFDs) on foreign assets, needs a CMA licence.",
+        source: FOREX_REGS,
+      },
+      {
+        text: `On ${DERIV_CHECKED} the CMA directory listed 13 licensed derivatives brokers. Deriv was on none of its lists: derivatives brokers, online forex brokers and money managers.`,
+        source: CMA_REGISTER,
+      },
+      {
+        text: "Deriv's regulatory page names regulators in the British Virgin Islands, the Cayman Islands, Mauritius, Vanuatu and Labuan, among others. It names no Kenyan regulator.",
+        source: DERIV_REGULATORY,
+      },
+    ],
+    halves: [
+      {
+        id: "nse",
+        tag: "NSE NEXT",
+        heading: "On the NSE: regulated futures and options",
+        intro:
+          "NEXT is run by the Nairobi Securities Exchange. You trade through a licensed member, a stockbroker or investment bank that the NSE has approved for derivatives, and every trade is cleared by the exchange's clearing house.",
+        facts: [
+          {
+            text: "Single stock futures exist on 15 NSE shares, including Safaricom, KCB, Equity, Co-op Bank and KenGen. Contracts expire in March, June, September and December, on the third Thursday at 3.00 pm.",
+            source: NEXT_SSF,
+          },
+          {
+            text: "One single stock future covers 100 shares when the share trades below KSh 100, and 10 shares when it trades above. Trading runs from 9.00 am to 3.00 pm.",
+            source: NEXT_SSF,
+          },
+          {
+            text: "One NSE 25 index future is worth KSh 100 for every index point. The Mini NSE 25, Mini NSE 10 and Banking Sector contracts are worth KSh 10 a point.",
+            source: NEXT_INDEX,
+          },
+          {
+            text: "From 18 September 2026 the initial margin, the deposit you must hold per contract, was KSh 425 for a December 2026 Safaricom future and KSh 37,000 for a December 2026 NSE 25 index future. The NSE reviews these amounts, and clients may have to top up.",
+            source: NEXT_MARGIN_NOTICE,
+          },
+          {
+            text: "Options on futures were listed from 19 June 2026 for Safaricom, KCB, Equity, Co-op Bank, I&M and KenGen, with premiums priced by the Black-76 model.",
+            source: NEXT_OPTIONS_NOTICE,
+          },
+          {
+            text: "Market fees add up to 0.17% of the contract value on single stock futures, 0.14% on index futures and 0.085% on options, before your broker's own charges.",
+            source: NEXT_SSF,
+          },
+          {
+            text: "The NSE warns that people who write (sell) options can lose more than the amount they put in.",
+            source: NEXT_FAQ,
+          },
+        ],
+      },
+      {
+        id: "offshore",
+        tag: "Offshore",
+        heading: "Offshore platforms such as Deriv",
+        intro:
+          "These platforms are based outside Kenya and sell CFDs, options and bots to Kenyans online. They are not on the CMA's licence lists, so the protections that come with a licensed broker do not apply to them in Kenya.",
+        derivCard: true,
+        facts: [
+          {
+            text: "The Kenyan rules that keep client money in a separate bank account and cap leverage at 400 times your deposit bind CMA-licensed brokers.",
+            source: FOREX_REGS,
+          },
+          {
+            text: "Deriv says its synthetic indices are produced by a cryptographically secure random number generator and are not affected by real-world news, and that any historical pattern is coincidental.",
+            source: DERIV_SYNTHETIC,
+          },
+          {
+            text: "Deriv describes its digital options as paying a fixed payout if your prediction is correct.",
+            source: DERIV_OPTIONS,
+          },
+          {
+            text: "The Kenyan regulations stop CMA-licensed brokers from offering binary options, which they define as a bet on the near-future price of an asset for a fixed amount.",
+            source: FOREX_REGS,
+          },
+          {
+            text: "ESMA's 2018 analysis of CFDs, drawing on national regulators' evidence, said a clear majority of retail client accounts had typically lost money.",
+            source: ESMA_CFD,
+          },
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "Is Deriv legal in Kenya?",
+        a: "Deriv is not licensed by the Capital Markets Authority and is not on any of its licence lists. We have not found a Kenyan law that either allows or forbids an individual to trade on it, and we cannot give legal advice. The CMA is the body to ask. Our full explanation is in the guide Is Deriv legal in Kenya?",
+      },
+      {
+        q: "How do I trade futures on the NSE?",
+        a: "Open a derivatives account with an approved trading member, sign the risk documents and deposit the initial margin. The NSE publishes the list of approved members on its derivatives website. Check the broker's name on the CMA directory too.",
+      },
+      {
+        q: "Can I lose more than I deposit?",
+        a: "On futures, yes in principle: gains and losses are settled daily, so a fast price move can use up your margin and you may be asked for more money or have the position closed. Writing options can lose more than you put in. Buying an option risks only the premium you paid.",
+      },
+      {
+        q: "Do synthetic indices follow real markets?",
+        a: "No. Deriv says they are simulated and unaffected by real-world news, so there are no company results or economic data to study. That is also why no bot or strategy can reliably predict them.",
+      },
+      {
+        q: "Is a derivatives profit taxed in Kenya?",
+        a: "We have not found a Kenya Revenue Authority ruling that settles how forex, CFD or futures profits are taxed, so we do not state one. Keep records of every trade and ask the KRA or a registered tax adviser how to declare yours.",
+      },
+      {
+        q: "Does NSE Academy recommend a derivatives broker or platform?",
+        a: "No. NSE Academy publishes education only. We earn a commission from Deriv on traders we refer to Deriv Bot Lab, which grows the more they trade, and we say so wherever we link to it. This is not investment advice.",
+      },
+    ],
+    ebookMatch: /derivative/i,
   },
 };
 

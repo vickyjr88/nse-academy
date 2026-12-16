@@ -521,7 +521,7 @@ export function ArticleEditor() {
           <Card $pad={16}>
             <CardHead title="Organise" />
             <Stack $gap={12}>
-              <Field label="Category" hint={draft.category === 'Forex' || draft.category === 'Crypto' ? `Also listed on the ${SITE.replace('https://', '')}/${draft.category.toLowerCase()} page.` : undefined}>
+              <Field label="Category" hint={draft.category === 'Forex' || draft.category === 'Crypto' || draft.category === 'Derivatives' ? `Also listed on the ${SITE.replace('https://', '')}/${draft.category.toLowerCase()} page.` : undefined}>
                 <Select value={draft.category} onChange={(e) => set({ category: e.target.value })}>
                   {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </Select>

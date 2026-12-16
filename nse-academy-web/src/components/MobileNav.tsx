@@ -15,6 +15,7 @@ const PUBLIC_LINKS: NavLink[] = [
   { label: "Stocks", href: "/stocks" },
   { label: "Forex", href: "/forex" },
   { label: "Crypto", href: "/crypto" },
+  { label: "Derivatives", href: "/derivatives" },
   { label: "Companies", href: "/companies" },
   { label: "Calculators", href: "/calculators" },
   { label: "Pricing", href: "/pricing" },
@@ -59,7 +60,7 @@ export default function MobileNav({
         onClick={() => setOpen((v) => !v)}
         aria-label={open ? "Close menu" : "Open menu"}
         aria-expanded={open}
-        className="xl:hidden flex flex-col justify-center items-center w-10 h-10 gap-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+        className="min-[1400px]:hidden flex flex-col justify-center items-center w-10 h-10 gap-1.5 rounded-lg hover:bg-gray-100 transition-colors"
       >
         <span className={`block h-0.5 w-6 bg-gray-700 transition-transform duration-200 ${open ? "translate-y-2 rotate-45" : ""}`} />
         <span className={`block h-0.5 w-6 bg-gray-700 transition-opacity duration-200 ${open ? "opacity-0" : ""}`} />
@@ -73,14 +74,14 @@ export default function MobileNav({
           {/* Backdrop */}
           {open && (
             <div
-              className="fixed inset-0 bg-black/40 z-40 xl:hidden"
+              className="fixed inset-0 bg-black/40 z-40 min-[1400px]:hidden"
               onClick={() => setOpen(false)}
             />
           )}
 
           {/* Drawer */}
           <div
-            className={`fixed top-0 right-0 h-[100dvh] w-full max-w-sm bg-white z-50 flex flex-col transition-transform duration-300 xl:hidden ${
+            className={`fixed top-0 right-0 h-[100dvh] w-full max-w-sm bg-white z-50 flex flex-col transition-transform duration-300 min-[1400px]:hidden ${
               // The shadow only while open: closed, it would reach back over the right edge of the page.
               open ? "translate-x-0 shadow-2xl" : "translate-x-full"
             }`}

@@ -13,6 +13,7 @@ const DEFAULT_LINKS = [
   { label: "Stocks", href: "/stocks" },
   { label: "Forex", href: "/forex" },
   { label: "Crypto", href: "/crypto" },
+  { label: "Derivatives", href: "/derivatives" },
   { label: "Companies", href: "/companies" },
   { label: "Market Report", href: "/market-report" },
   { label: "Heatmap", href: "/heatmap" },
@@ -33,13 +34,13 @@ export default function PublicHeader({
 }: Props) {
   return (
     <header className="border-b border-gray-100 sticky top-0 bg-white/95 backdrop-blur z-10">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <Link href="/" className="font-bold text-xl text-emerald-700">
+      <div className="max-w-6xl min-[1400px]:max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <Link href="/" className="font-bold text-xl text-emerald-700 whitespace-nowrap shrink-0">
           NSE Academy
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden xl:flex items-center gap-4 whitespace-nowrap text-sm text-gray-600">
+        <nav className="hidden min-[1400px]:flex items-center gap-4 whitespace-nowrap text-sm text-gray-600">
           {links.filter((link) => link.href !== "/contact").map((link) => (
             <Link key={link.href} href={link.href} className="hover:text-gray-900 transition-colors">
               {link.label}
@@ -51,7 +52,7 @@ export default function PublicHeader({
         <div className="flex items-center gap-2">
           <Link
             href={cta.href}
-            className="hidden xl:inline-flex whitespace-nowrap text-sm bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors"
+            className="hidden min-[1400px]:inline-flex whitespace-nowrap text-sm bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition-colors"
           >
             {cta.label}
           </Link>

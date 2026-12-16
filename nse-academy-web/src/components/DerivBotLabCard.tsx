@@ -3,7 +3,7 @@ import { derivUrl } from "@/lib/deriv";
 
 type Props = {
   /** Where the card sits; goes into the link's tags and the click event. */
-  placement: "home_feature" | "forex_hub";
+  placement: "home_feature" | "forex_hub" | "derivatives_hub";
   variant?: "feature" | "compact";
 };
 

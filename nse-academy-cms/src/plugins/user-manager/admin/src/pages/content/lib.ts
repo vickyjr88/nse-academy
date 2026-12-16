@@ -1,7 +1,7 @@
 // The rules behind the blog editor, kept free of React so they can be tested on their own.
 
 /** Must match the "category" enumeration in api/article/content-types/article/schema.json (a test checks this). */
-export const CATEGORIES = ['NSE News', 'Weekly Roundup', 'Daily Update', 'Market Analysis', 'Stock Deep Dive', 'IPO Watch', 'Investor Education', 'Forex', 'Crypto'] as const;
+export const CATEGORIES = ['NSE News', 'Weekly Roundup', 'Daily Update', 'Market Analysis', 'Stock Deep Dive', 'IPO Watch', 'Investor Education', 'Forex', 'Crypto', 'Derivatives'] as const;
 
 export const SITE = 'https://nseacademy.co.ke';
 

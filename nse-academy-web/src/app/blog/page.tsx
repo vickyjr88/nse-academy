@@ -48,6 +48,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   "Investor Education": "bg-indigo-50 text-indigo-700",
   Forex: "bg-sky-50 text-sky-700",
   Crypto: "bg-rose-50 text-rose-700",
+  Derivatives: "bg-violet-50 text-violet-700",
 };
 
 function formatDate(iso: string) {
@@ -188,7 +189,7 @@ export default async function BlogPage({
                        article.category === "IPO Watch" ? "🚀" :
                        article.category === "Investor Education" ? "🎓" :
                        article.category === "Forex" ? "💱" :
-                       article.category === "Crypto" ? "🪙" : "📋"}
+                       article.category === "Crypto" ? "🪙" : article.category === "Derivatives" ? "📈" : "📋"}
                     </div>
                   )}
 

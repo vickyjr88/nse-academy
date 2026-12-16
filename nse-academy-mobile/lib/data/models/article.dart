@@ -26,6 +26,7 @@ const articleCategories = <String>[
   'Investor Education',
   'Forex',
   'Crypto',
+  'Derivatives',
 ];
 
 class Article {

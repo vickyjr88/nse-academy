@@ -8,14 +8,21 @@ type Props = {
 };
 
 /**
- * What the visitor is told before they follow the link. It names who runs the site and how it earns, and warns about the risk,
- * because the site is about trading products that can lose money.
+ * What the visitor is told before they follow the link. It says who runs the site, that Deriv is not licensed in Kenya, how we
+ * earn (and that it grows with how much the traders we refer trade), and warns about the risk, because the site is about trading
+ * products that can lose money. The licence line was checked against the CMA directory on 16 December 2026: Deriv is on none of
+ * its lists (derivatives brokers, dealing and non-dealing online forex brokers, money managers).
  */
 function Disclosure({ className }: { className: string }) {
   return (
     <p className={className}>
-      Deriv Bot Lab is run by the NSE Academy team and earns a commission from Deriv. Trading synthetic indices and forex is high
-      risk, and you can lose all the money you stake. Start on the free demo account. This is education, not investment advice.
+      Deriv Bot Lab is run by the NSE Academy team. Deriv is not licensed by the Capital Markets Authority (CMA) in Kenya;{" "}
+      <a href="https://licensees.cma.or.ke/" target="_blank" rel="noopener noreferrer" className="underline hover:text-gray-700">
+        check the CMA list yourself
+      </a>
+      . We earn a commission from Deriv that grows the more the traders we refer trade, so we gain when you trade more. Trading
+      synthetic indices and forex is high risk, and you can lose all the money you stake. Start on the free demo account. This is
+      education, not investment advice.
     </p>
   );
 }

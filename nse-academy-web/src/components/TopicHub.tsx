@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
+import DerivBotLabCard from "@/components/DerivBotLabCard";
 import { getArticles } from "@/lib/cms";
 import { getDigitalProducts } from "@/lib/dexter";
 import { CHECKED_ON, CHECKED_ON_LABEL, TOPICS, type TopicSlug } from "@/lib/topics";
@@ -138,6 +139,8 @@ export default async function TopicHub({ slug }: { slug: TopicSlug }) {
             </div>
           </aside>
         )}
+
+        {slug === "forex" && <DerivBotLabCard placement="forex_hub" variant="compact" />}
 
         <section className="mt-16 max-w-3xl">
           <h2 className="text-2xl font-bold text-gray-900 mb-6">Frequently asked questions</h2>

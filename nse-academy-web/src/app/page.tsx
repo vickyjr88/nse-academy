@@ -6,6 +6,7 @@ import PublicHeader from "@/components/PublicHeader";
 import PublicFooter from "@/components/PublicFooter";
 import { TrackedAnchor, TrackedLink } from "@/components/TrackedLink";
 import AndroidAppLink from "@/components/AndroidAppLink";
+import DerivBotLabCard from "@/components/DerivBotLabCard";
 import LeadMagnetForm from "@/components/LeadMagnetForm";
 import JsonLd from "@/components/JsonLd";
 import { organizationJsonLd, websiteJsonLd, SITE_URL } from "@/lib/seo";
@@ -375,6 +376,9 @@ export default async function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Deriv Bot Lab, our partner site for Deriv bots and analytics */}
+      <DerivBotLabCard placement="home_feature" />
 
       {/* Broker partner - kept as a compact single mention */}
       <section className="py-16">

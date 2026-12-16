@@ -1,5 +1,7 @@
 import Link from "next/link";
 import AndroidAppLink from "@/components/AndroidAppLink";
+import { TrackedAnchor } from "@/components/TrackedLink";
+import { derivUrl } from "@/lib/deriv";
 
 export default function PublicFooter() {
   return (
@@ -36,6 +38,16 @@ export default function PublicFooter() {
           <Link href="/privacy" className="hover:text-gray-600 transition-colors">Privacy</Link>
           <Link href="/terms" className="hover:text-gray-600 transition-colors">Terms</Link>
           <Link href="/delete-account" className="hover:text-gray-600 transition-colors">Delete account</Link>
+          <TrackedAnchor
+            href={derivUrl("footer")}
+            target="_blank"
+            rel="noopener"
+            event="deriv_bot_lab_clicked"
+            eventProps={{ placement: "footer" }}
+            className="hover:text-gray-600 transition-colors"
+          >
+            Deriv Bot Lab
+          </TrackedAnchor>
           <AndroidAppLink placement="footer" />
           <Link href="/blog/rss.xml" className="hover:text-gray-600 transition-colors">RSS</Link>
         </div>

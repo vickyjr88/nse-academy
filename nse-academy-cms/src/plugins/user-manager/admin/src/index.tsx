@@ -59,6 +59,7 @@ const ROUTES: Route[] = [
   { path: 'marketing/email', page: () => import('./pages/ComposeEmail'), name: 'ComposeEmail' },
   { path: 'marketing/reports', page: () => import('./pages/CampaignReports'), name: 'CampaignReports' },
   { path: 'marketing/automation', page: () => import('./pages/EngagementDashboard'), name: 'EngagementDashboard' },
+  { path: 'marketing/reengagement', page: () => import('./pages/ReengagementAdmin'), name: 'ReengagementAdmin' },
   { path: 'marketing/tags', page: () => import('./pages/TagsAdmin'), name: 'TagsAdmin' },
   { path: 'marketing/social', page: () => import('./pages/SocialMediaMarketing'), name: 'SocialMediaMarketing' },
   { path: 'marketing/blog', page: () => import('./pages/BlogAutopilotAdmin'), name: 'BlogAutopilotAdmin' },

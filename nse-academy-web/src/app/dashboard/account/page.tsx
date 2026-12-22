@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from "react";
 import DigestToggle from "@/components/DigestToggle";
+import RemindersToggle from "@/components/RemindersToggle";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { requestFeatureTour } from "@/lib/feature-tour";
@@ -182,6 +183,7 @@ function AccountPageContent() {
           <h2 className="text-sm font-semibold text-gray-700">Email</h2>
         </div>
         <DigestToggle />
+        <RemindersToggle />
       </div>
 
       {/* Security */}

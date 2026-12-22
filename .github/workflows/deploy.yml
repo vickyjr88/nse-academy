@@ -33,6 +33,11 @@ jobs:
             git fetch --prune origin
             git reset --hard origin/main
 
+            # A fresh, verified dump of both databases before anything changes, kept beside the nightly ones. If it fails, nothing is
+            # deployed (script_stop). The new API copy runs any pending migrations when it starts, so this is the restore point.
+            echo "==> Backing up the databases before deploying"
+            BACKUP_DIR="$HOME/nse-academy-backups/pre-deploy" KEEP_DAYS=30 bash scripts/backup-databases.sh
+
             # Blue/green: builds the copy of the app that is not serving, starts it beside the live one, waits until it answers, points
             # nginx at it, then stops the old copy. The site stays up throughout. See scripts/deploy.sh and PRODUCTION.md.
             bash scripts/deploy.sh

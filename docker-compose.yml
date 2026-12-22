@@ -46,6 +46,8 @@ services:
       GA_CLIENT_EMAIL: ${GA_CLIENT_EMAIL:-}
       GA_PRIVATE_KEY: ${GA_PRIVATE_KEY:-}
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      # Re-engagement nudges reach members only when this is true AND they are switched on in the admin. See nse-academy-api/src/reengagement/README.md.
+      REENGAGEMENT_SENDS_ENABLED: ${REENGAGEMENT_SENDS_ENABLED:-false}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-nvidia/nemotron-3-ultra-550b-a55b:free}
       OPENROUTER_FALLBACK_MODELS: ${OPENROUTER_FALLBACK_MODELS:-nvidia/nemotron-3.5-super-vl:free,openrouter/free}

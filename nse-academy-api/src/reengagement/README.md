@@ -62,5 +62,6 @@ renewal nudge, win-back, app prompt) and the referral nudge now carry the same l
 
 1. Back up the database, deploy, let migration `47_reengagement` run.
 2. In the admin, run **Preview** and read the list.
-3. Switch on in the admin and set `REENGAGEMENT_SENDS_ENABLED=true` on the API server.
+3. Switch on in the admin. The server switch `REENGAGEMENT_SENDS_ENABLED` defaults to true in docker-compose.yml since Dec 22, 2026;
+   set it to false in the server's .env and redeploy to stop every nudge from the server side.
 4. Turn on promotional nudges only after confirming members' consent to promotional messages.

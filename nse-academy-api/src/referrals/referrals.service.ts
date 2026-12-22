@@ -9,6 +9,7 @@ import { BrevoService } from '../brevo/brevo.service';
 import { renderEmailHtml, renderEmailText } from '../brevo/email-template';
 import { LifecycleService } from '../lifecycle/lifecycle.service';
 import { publicSiteUrl } from '../site-url';
+import { reminderOptOutParts } from '../reengagement/reminder-token';
 
 const FREE_MONTHS_REWARD = 1;
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -96,7 +97,7 @@ export class ReferralsService {
   private async handleStaleReferralNudgeImpl() {
     const cutoff = new Date(Date.now() - REFERRAL_NUDGE_AFTER_DAYS * 24 * 60 * 60 * 1000);
     const stale = await this.prisma.referral.findMany({
-      where: { status: 'pending', createdAt: { lte: cutoff }, nudgeSentAt: null },
+      where: { status: 'pending', createdAt: { lte: cutoff }, nudgeSentAt: null, referred: { remindersOptedOutAt: null } },
       include: { referred: { select: { id: true, email: true, name: true } } },
     });
 
@@ -106,7 +107,7 @@ export class ReferralsService {
     for (const referral of stale) {
       const entryId = await this.lifecycle.enterFlow(referral.referredId, 'referral-nudge');
       try {
-        await this.sendStaleReferralNudgeEmail(referral.referred.email, referral.referred.name);
+        await this.sendStaleReferralNudgeEmail(referral.referredId, referral.referred.email, referral.referred.name);
         await this.prisma.referral.update({ where: { id: referral.id }, data: { nudgeSentAt: new Date() } });
         await this.lifecycle.completeFlow(entryId, 'sent');
       } catch (err) {
@@ -116,9 +117,10 @@ export class ReferralsService {
     }
   }
 
-  private async sendStaleReferralNudgeEmail(email: string, name: string): Promise<void> {
+  private async sendStaleReferralNudgeEmail(userId: string, email: string, name: string): Promise<void> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     try {
       await this.brevo.sendTransactional({
         to: { email, name },
@@ -130,6 +132,7 @@ export class ReferralsService {
             "You signed up through a referral link a week ago - subscribe to Intermediary or Premium and you'll get a free month added automatically, same as the person who referred you.",
           ],
           button: { label: 'See pricing', url: pricingUrl },
+          footNoteHtml: opt.footNoteHtml,
           siteUrl: this.webUrl(),
         }),
         textContent: renderEmailText({
@@ -138,8 +141,10 @@ export class ReferralsService {
             "You signed up through a referral link a week ago - subscribe to Intermediary or Premium and you'll get a free month added automatically, same as the person who referred you.",
           ],
           button: { label: 'See pricing', url: pricingUrl },
+          footNoteText: opt.footNoteText,
           siteUrl: this.webUrl(),
         }),
+        headers: opt.headers,
         tags: ['referral-nudge'],
       });
     } catch (err) {

@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Optional,
   BadRequestException,
   InternalServerErrorException,
   Logger,
@@ -25,6 +26,7 @@ import { Prisma } from '@prisma/client';
 import { AdminNotifierService } from '../admin-notifier/admin-notifier.service';
 import { publicSiteUrl } from '../site-url';
 import { CatalogueService, isSellable, type CourseLesson } from './catalogue.service';
+import { ReengagementSignalsService } from '../reengagement/signals.service';
 
 export interface EbookPurchaseResult {
   success: true;
@@ -50,6 +52,7 @@ export class EbookService {
     private paystack: PaystackService,
     private adminNotifier: AdminNotifierService,
     private catalogue: CatalogueService,
+    @Optional() private signals?: ReengagementSignalsService,
   ) {
     this.paystackSecret = this.config.get<string>('PAYSTACK_SECRET_KEY')!;
   }
@@ -520,6 +523,7 @@ export class EbookService {
     const requiredTier = lesson.tier === 'intermediary' ? 'intermediary' : 'premium';
     const { effectiveTier } = await computeEffectiveTier(this.prisma, userId);
     if (TIER_LEVEL[effectiveTier] < TIER_LEVEL[requiredTier]) {
+      void this.signals?.recordPaywallHit(userId, `lesson:${lesson.documentId}`, requiredTier);
       throw new HttpException(
         {
           statusCode: HttpStatus.FORBIDDEN,

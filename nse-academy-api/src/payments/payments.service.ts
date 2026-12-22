@@ -13,6 +13,7 @@ import { TIER_LEVEL, computeEffectiveTier } from '../auth/effective-tier.util';
 import { renderEmailHtml, renderEmailText } from '../brevo/email-template';
 import { AdminNotifierService } from '../admin-notifier/admin-notifier.service';
 import { publicSiteUrl } from '../site-url';
+import { ReengagementSignalsService } from '../reengagement/signals.service';
 
 export type SubscriptionPlan = 'intermediary' | 'premium';
 export type BillingMonths = 1 | 3 | 6 | 12;
@@ -106,6 +107,7 @@ export class PaymentsService {
     private paystack: PaystackService,
     private adminNotifier: AdminNotifierService,
     @Optional() private monitor?: JobMonitorService,
+    @Optional() private signals?: ReengagementSignalsService,
   ) {
     this.paystackSecret = this.configService.get<string>('PAYSTACK_SECRET_KEY')!;
   }
@@ -158,6 +160,7 @@ export class PaymentsService {
       throw new InternalServerErrorException(json.message || 'Paystack initialization failed');
     }
 
+    await this.signals?.recordCheckout({ userId, reference: json.data?.reference ?? '', plan, months, amountKes: Math.round(computeAmountKobo(plan, months) / 100) });
     return json.data; // { authorization_url, access_code, reference }
   }
 

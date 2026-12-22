@@ -64,6 +64,12 @@ model User {
   day7EmailSentAt     DateTime?
   day14EmailSentAt    DateTime?
   mobileAppPromptSentAt DateTime? // Mobile app download prompt email
+  // Set when the member turns off reminders and tips (the re-engagement nudges and the lifecycle emails), from account
+  // settings or the one-click link in such an email. Cleared only by the member turning them back on.
+  remindersOptedOutAt DateTime?
+  checkoutAttempts    CheckoutAttempt[]
+  paywallHits         PaywallHit[]
+  nudgeSends          NudgeSend[]
 }
 
 /// A book we sell from our own system. With `courseDocumentId` it is an add-on: buying it also opens that CMS course.
@@ -1144,4 +1150,74 @@ model BroadcastDraft {
   tagId       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// ---- Re-engagement (src/reengagement) --------------------------------------------------------------------------------
+
+// A Paystack checkout the member started. Paid when a ProcessedPayment row has the same reference; one that stays
+// unpaid is a checkout they did not finish, which the re-engagement engine can remind them about.
+model CheckoutAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reference String   @unique
+  plan      String // intermediary | premium
+  months    Int
+  amountKes Int
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
+// A member was refused a feature because their plan does not include it (the tier guard or a premium lesson).
+// At most one row per member, feature and Nairobi day.
+model PaywallHit {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feature      String // e.g. journal, stock-advisor, lesson:<id>
+  requiredTier String // intermediary | premium
+  day          String // YYYY-MM-DD, Nairobi
+  hits         Int      @default(1)
+  createdAt    DateTime @default(now())
+  lastAt       DateTime @default(now())
+
+  @@unique([userId, feature, day])
+  @@index([lastAt])
+}
+
+// One row per re-engagement decision for a member: a nudge that went out, or one held back on purpose because the
+// member is in the holdout group (so the admin can compare what nudged and un-nudged members did next).
+model NudgeSend {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rule      String
+  status    String // sent | holdout | failed
+  channels  String[] // email | push | in_app, the ones that went out
+  reason    String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([rule, createdAt])
+  @@index([createdAt])
+}
+
+// The re-engagement switches, one row (id "default"). Off until the owner turns it on; even then nothing is sent
+// unless the server also has REENGAGEMENT_SENDS_ENABLED=true.
+model ReengagementConfig {
+  id                 String   @id @default("default")
+  enabled            Boolean  @default(false)
+  // Upgrade, referral and win-back nudges stay off until the owner confirms members agreed to promotional messages.
+  promotionalAllowed Boolean  @default(false)
+  emailEnabled       Boolean  @default(true)
+  pushEnabled        Boolean  @default(true)
+  inAppEnabled       Boolean  @default(true)
+  holdoutPct         Int      @default(10)
+  // Rule keys switched off by the admin.
+  disabledRules      String[] @default([])
+  updatedAt          DateTime @updatedAt
+  updatedBy          String?
 }

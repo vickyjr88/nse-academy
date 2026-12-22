@@ -11,6 +11,7 @@ import { renderEmailHtml, renderEmailText } from '../brevo/email-template';
 import { assignVariant } from './ab-variant.util';
 import { publicSiteUrl } from '../site-url';
 import { AdminNotifierService } from '../admin-notifier/admin-notifier.service';
+import { reminderOptOutParts } from '../reengagement/reminder-token';
 
 /**
  * Every engagement flow a user can move through. Kept as a single source
@@ -152,11 +153,11 @@ export class LifecycleService {
 
   private async runDay1Nurture(extraWhere: Record<string, unknown> = {}) {
     const users = await this.prisma.user.findMany({
-      where: { ...this.freeTierWhere(), ...extraWhere, day1EmailSentAt: null },
+      where: { ...this.freeTierWhere(), ...extraWhere, day1EmailSentAt: null, remindersOptedOutAt: null },
       select: { id: true, email: true, name: true },
     });
     return this.sendNurtureBatch(users, 'day1-nurture', 'day1EmailSentAt', (u) => ({
-      send: () => this.sendDay1Email(u.email, u.name),
+      send: () => this.sendDay1Email(u.id, u.email, u.name),
     }));
   }
 
@@ -166,23 +167,24 @@ export class LifecycleService {
         ...this.freeTierWhere(),
         ...extraWhere,
         day7EmailSentAt: null,
+        remindersOptedOutAt: null,
         progress: { none: { completed: true } },
       },
       select: { id: true, email: true, name: true },
     });
     return this.sendNurtureBatch(users, 'day7-nurture', 'day7EmailSentAt', (u) => ({
-      send: () => this.sendDay7Email(u.email, u.name),
+      send: () => this.sendDay7Email(u.id, u.email, u.name),
     }));
   }
 
   private async runDay14Nurture(extraWhere: Record<string, unknown> = {}) {
     const users = await this.prisma.user.findMany({
-      where: { ...this.freeTierWhere(), ...extraWhere, day14EmailSentAt: null },
+      where: { ...this.freeTierWhere(), ...extraWhere, day14EmailSentAt: null, remindersOptedOutAt: null },
       select: { id: true, email: true, name: true },
     });
     return this.sendNurtureBatch(users, 'day14-nurture', 'day14EmailSentAt', (u) => {
       const variant = assignVariant(u.id, 'day14-pitch', DAY14_VARIANTS);
-      return { metadata: { variant }, send: () => this.sendDay14Email(u.email, u.name, variant) };
+      return { metadata: { variant }, send: () => this.sendDay14Email(u.id, u.email, u.name, variant) };
     });
   }
 
@@ -401,6 +403,7 @@ export class LifecycleService {
         status: 'cancelled',
         currentPeriodEnd: { gte: sixDaysAgo, lt: fiveDaysAgo },
         renewalNudgeSentAt: null,
+        user: { remindersOptedOutAt: null },
       },
       include: { user: { select: { id: true, email: true, name: true } } },
     });
@@ -411,7 +414,7 @@ export class LifecycleService {
     for (const sub of candidates) {
       const entryId = await this.enterFlow(sub.userId, 'renewal-nudge');
       try {
-        const outcome = await this.deliver(this.sendRenewalNudgeEmail(sub.user.email, sub.user.name));
+        const outcome = await this.deliver(this.sendRenewalNudgeEmail(sub.userId, sub.user.email, sub.user.name));
         await this.prisma.subscription.update({
           where: { userId: sub.userId },
           data: { renewalNudgeSentAt: new Date() },
@@ -448,6 +451,7 @@ export class LifecycleService {
         status: 'cancelled',
         currentPeriodEnd: { gte: eightDaysAgo, lt: sevenDaysAgo },
         winbackSentAt: null,
+        user: { remindersOptedOutAt: null },
       },
       include: { user: { select: { id: true, email: true, name: true } } },
     });
@@ -459,7 +463,7 @@ export class LifecycleService {
       const variant = assignVariant(sub.userId, 'winback-pitch', WINBACK_VARIANTS);
       const entryId = await this.enterFlow(sub.userId, 'winback', { variant });
       try {
-        const outcome = await this.deliver(this.sendWinbackEmail(sub.user.email, sub.user.name, variant));
+        const outcome = await this.deliver(this.sendWinbackEmail(sub.userId, sub.user.email, sub.user.name, variant));
         await this.prisma.subscription.update({
           where: { userId: sub.userId },
           data: { winbackSentAt: new Date() },
@@ -655,21 +659,21 @@ export class LifecycleService {
   async previewManualTrigger(flow: string): Promise<{ count: number }> {
     this.assertTriggerable(flow);
     if (flow === 'day1-nurture') {
-      const count = await this.prisma.user.count({ where: { ...this.freeTierWhere(), day1EmailSentAt: null } });
+      const count = await this.prisma.user.count({ where: { ...this.freeTierWhere(), day1EmailSentAt: null, remindersOptedOutAt: null } });
       return { count };
     }
     if (flow === 'day7-nurture') {
       const count = await this.prisma.user.count({
-        where: { ...this.freeTierWhere(), day7EmailSentAt: null, progress: { none: { completed: true } } },
+        where: { ...this.freeTierWhere(), day7EmailSentAt: null, remindersOptedOutAt: null, progress: { none: { completed: true } } },
       });
       return { count };
     }
     if (flow === 'day14-nurture') {
-      const count = await this.prisma.user.count({ where: { ...this.freeTierWhere(), day14EmailSentAt: null } });
+      const count = await this.prisma.user.count({ where: { ...this.freeTierWhere(), day14EmailSentAt: null, remindersOptedOutAt: null } });
       return { count };
     }
     if (flow === 'download-mobile-app') {
-      const count = await this.prisma.user.count({ where: { mobileAppPromptSentAt: null } });
+      const count = await this.prisma.user.count({ where: { mobileAppPromptSentAt: null, remindersOptedOutAt: null } });
       return { count };
     }
     return { count: 0 };
@@ -770,9 +774,10 @@ export class LifecycleService {
   // Email composition
   // ---------------------------------------------------------------------
 
-  private async sendDay1Email(email: string, name: string): Promise<SendResult> {
+  private async sendDay1Email(userId: string, email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const dashboardUrl = `${this.webUrl()}/dashboard`;
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     return this.brevo.sendTransactional({
       to: { email, name },
       subject: 'Getting started on NSE Academy',
@@ -784,6 +789,7 @@ export class LifecycleService {
           'If you want to see what a real trade actually costs you after broker fees, or get a second opinion before your next NSE buy, that\'s what the paid plans are built for.',
         ],
         button: { label: 'Go to Dashboard', url: dashboardUrl },
+        footNoteHtml: opt.footNoteHtml,
         siteUrl: this.webUrl(),
       }),
       textContent: renderEmailText({
@@ -793,15 +799,18 @@ export class LifecycleService {
           "If you want to see what a real trade actually costs you after broker fees, or get a second opinion before your next NSE buy, that's what the paid plans are built for.",
         ],
         button: { label: 'Dashboard', url: dashboardUrl },
+        footNoteText: opt.footNoteText,
         siteUrl: this.webUrl(),
       }),
+      headers: opt.headers,
       tags: ['lifecycle-day1'],
     });
   }
 
-  private async sendDay7Email(email: string, name: string): Promise<SendResult> {
+  private async sendDay7Email(userId: string, email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const learnUrl = `${this.webUrl()}/learn`;
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     return this.brevo.sendTransactional({
       to: { email, name },
       subject: "Haven't started a module yet?",
@@ -812,6 +821,7 @@ export class LifecycleService {
           "No pressure - just a reminder that your free modules and the NSE glossary are sitting ready whenever you have 10 minutes.",
         ],
         button: { label: 'Start a module', url: learnUrl },
+        footNoteHtml: opt.footNoteHtml,
         siteUrl: this.webUrl(),
       }),
       textContent: renderEmailText({
@@ -820,8 +830,10 @@ export class LifecycleService {
           'No pressure - just a reminder that your free modules and the NSE glossary are sitting ready whenever you have 10 minutes.',
         ],
         button: { label: 'Start a module', url: learnUrl },
+        footNoteText: opt.footNoteText,
         siteUrl: this.webUrl(),
       }),
+      headers: opt.headers,
       tags: ['lifecycle-day7'],
     });
   }
@@ -833,7 +845,7 @@ export class LifecycleService {
    * fit-score pitch instead. Both still mention pricing plainly and link
    * to the same /pricing page - only the hook and CTA differ.
    */
-  private async sendDay14Email(email: string, name: string, variant: Day14Variant): Promise<SendResult> {
+  private async sendDay14Email(userId: string, email: string, name: string, variant: Day14Variant): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
     const tradeJournalCopy = {
@@ -860,6 +872,7 @@ export class LifecycleService {
     };
     const copy = variant === 'stock-advisor' ? stockAdvisorCopy : tradeJournalCopy;
 
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     return this.brevo.sendTransactional({
       to: { email, name },
       subject: copy.subject,
@@ -869,14 +882,17 @@ export class LifecycleService {
         bodyHtml: copy.body,
         infoBox: copy.infoBox,
         button: { label: copy.buttonLabel, url: pricingUrl },
+        footNoteHtml: opt.footNoteHtml,
         siteUrl: this.webUrl(),
       }),
       textContent: renderEmailText({
         heading: copy.heading,
         bodyText: copy.body,
         button: { label: copy.buttonLabel, url: pricingUrl },
+        footNoteText: opt.footNoteText,
         siteUrl: this.webUrl(),
       }),
+      headers: opt.headers,
       tags: ['lifecycle-day14', `variant:${variant}`],
     });
   }
@@ -915,9 +931,10 @@ export class LifecycleService {
     });
   }
 
-  private async sendRenewalNudgeEmail(email: string, name: string): Promise<SendResult> {
+  private async sendRenewalNudgeEmail(userId: string, email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     return this.brevo.sendTransactional({
       to: { email, name },
       subject: 'Your subscription lapsed - still want it back?',
@@ -929,6 +946,7 @@ export class LifecycleService {
           'Renewing takes under a minute if you\'re ready: KSh 300/month for Intermediary, KSh 500/month for Premium, either way cancel anytime.',
         ],
         button: { label: 'Renew now', url: pricingUrl },
+        footNoteHtml: opt.footNoteHtml,
         siteUrl: this.webUrl(),
       }),
       textContent: renderEmailText({
@@ -938,8 +956,10 @@ export class LifecycleService {
           "Renewing takes under a minute if you're ready: KSh 300/month for Intermediary, KSh 500/month for Premium, either way cancel anytime.",
         ],
         button: { label: 'Renew now', url: pricingUrl },
+        footNoteText: opt.footNoteText,
         siteUrl: this.webUrl(),
       }),
+      headers: opt.headers,
       tags: ['subscription-renewal-nudge'],
     });
   }
@@ -952,7 +972,7 @@ export class LifecycleService {
    * (see the NSE Academy content package) explicitly ban vague hype, so
    * the "proof" here is a real, visitable feature, not a made-up stat.
    */
-  private async sendWinbackEmail(email: string, name: string, variant: WinbackVariant): Promise<SendResult> {
+  private async sendWinbackEmail(userId: string, email: string, name: string, variant: WinbackVariant): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const pricingUrl = `${this.webUrl()}/pricing`;
     const advisorsUrl = `${this.webUrl()}/advisors`;
@@ -980,6 +1000,7 @@ export class LifecycleService {
     };
     const copy = variant === 'social-proof' ? socialProofCopy : dataStillThereCopy;
 
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     return this.brevo.sendTransactional({
       to: { email, name },
       subject: copy.subject,
@@ -988,14 +1009,17 @@ export class LifecycleService {
         heading: copy.heading,
         bodyHtml: copy.body,
         button: { label: copy.buttonLabel, url: copy.buttonUrl },
+        footNoteHtml: opt.footNoteHtml,
         siteUrl: this.webUrl(),
       }),
       textContent: renderEmailText({
         heading: copy.heading,
         bodyText: copy.body,
         button: { label: copy.buttonLabel, url: copy.buttonUrl },
+        footNoteText: opt.footNoteText,
         siteUrl: this.webUrl(),
       }),
+      headers: opt.headers,
       tags: ['subscription-winback', `variant:${variant}`],
     });
   }
@@ -1005,20 +1029,21 @@ export class LifecycleService {
    */
   private async runMobileAppPrompt(): Promise<{ sent: number; failed: number; skipped?: number }> {
     const users = await this.prisma.user.findMany({
-      where: { mobileAppPromptSentAt: null },
+      where: { mobileAppPromptSentAt: null, remindersOptedOutAt: null },
       select: { id: true, email: true, name: true },
     });
     return this.sendNurtureBatch(users, 'download-mobile-app', 'mobileAppPromptSentAt', (u) => ({
-      send: () => this.sendMobileAppPromptEmail(u.email, u.name),
+      send: () => this.sendMobileAppPromptEmail(u.id, u.email, u.name),
     }));
   }
 
   /**
    * Email prompting users to download the mobile app
    */
-  private async sendMobileAppPromptEmail(email: string, name: string): Promise<SendResult> {
+  private async sendMobileAppPromptEmail(userId: string, email: string, name: string): Promise<SendResult> {
     const firstName = name.split(' ')[0];
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=net.vitaldigitalmedia.nse_academy';
+    const opt = reminderOptOutParts(userId, (k) => this.config.get<string>(k));
     return this.brevo.sendTransactional({
       to: { email, name },
       subject: 'NSE Academy is now on your phone',
@@ -1030,6 +1055,7 @@ export class LifecycleService {
           'Download the NSE Academy app from Google Play and pick up where you left off, anytime.',
         ],
         button: { label: 'Download from Play Store', url: playStoreUrl },
+        footNoteHtml: opt.footNoteHtml,
         siteUrl: this.webUrl(),
       }),
       textContent: renderEmailText({
@@ -1039,8 +1065,10 @@ export class LifecycleService {
           'Download the NSE Academy app from Google Play and pick up where you left off, anytime.',
         ],
         button: { label: 'Download from Play Store', url: playStoreUrl },
+        footNoteText: opt.footNoteText,
         siteUrl: this.webUrl(),
       }),
+      headers: opt.headers,
       tags: ['mobile-app-prompt'],
     });
   }

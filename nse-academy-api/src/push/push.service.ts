@@ -69,8 +69,8 @@ export class PushService {
     return { registered: false };
   }
 
-  /** Sends one notification to every phone the member has switched notifications on for. Never throws. */
-  async notifyUser(userId: string, n: { type: string; title: string; body: string }): Promise<void> {
+  /** Sends one notification to every phone the member has switched notifications on for. Never throws. `route` overrides where a tap lands. */
+  async notifyUser(userId: string, n: { type: string; title: string; body: string; route?: string }): Promise<void> {
     if (!this.enabled) return;
     try {
       const devices = await this.prisma.deviceToken.findMany({ where: { userId }, select: { token: true } });
@@ -83,7 +83,7 @@ export class PushService {
           const res = await auth.request<any>({
             url,
             method: 'POST',
-            data: { message: { token, notification: { title: n.title, body }, data: { route: routeForNotification(n.type), type: n.type }, android: { priority: 'HIGH' } } },
+            data: { message: { token, notification: { title: n.title, body }, data: { route: n.route ?? routeForNotification(n.type), type: n.type }, android: { priority: 'HIGH' } } },
             validateStatus: () => true,
           });
           if (res.status === 404 || res.data?.error?.details?.some((d: any) => d.errorCode === 'UNREGISTERED')) {

@@ -50,6 +50,8 @@ import { WatchlistModule } from './watchlist/watchlist.module';
 import { CorporateActionsModule } from './corporate-actions/corporate-actions.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { ReengagementModule } from './reengagement/reengagement.module';
+import { ReengagementSignalsModule } from './reengagement/signals.service';
 
 @Module({
   imports: [
@@ -62,6 +64,8 @@ import { AppService } from './app.service';
     ]),
     ScheduleModule.forRoot(),
     PrismaModule,
+    ReengagementSignalsModule,
+    ReengagementModule,
     AuthModule,
     UsersModule,
     ProfilerModule,

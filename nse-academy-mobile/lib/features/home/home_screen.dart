@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../push/inbox.dart';
 import '../../core/format.dart';
 import '../../core/theme.dart';
 import '../../data/models/article.dart';
@@ -34,6 +35,7 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text('NSE Academy', style: AppText.h3(c.primary)),
         actions: [
+          const NotificationBell(),
           IconButton(tooltip: 'Search', onPressed: () => context.push('/search'), icon: const Icon(Icons.search_rounded)),
           IconButton(
             tooltip: dark ? 'Switch to light mode' : 'Switch to dark mode',

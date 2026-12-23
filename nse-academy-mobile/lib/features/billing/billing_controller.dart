@@ -6,6 +6,7 @@ import '../../core/api_client.dart';
 import '../../data/models/course.dart';
 import '../../data/models/store.dart';
 import '../../state/providers.dart';
+import '../analytics/analytics.dart';
 import 'billing_gateway.dart';
 
 final billingGatewayProvider = Provider<BillingGateway>((ref) => PlayBillingGateway.supported ? PlayBillingGateway() : const NoBilling());
@@ -129,6 +130,7 @@ class BillingNotifier extends Notifier<BillingState> {
       ref.invalidate(shelfProvider);
       // Owned books are re-reported whenever the app restores; only a fresh purchase is worth announcing.
       final fresh = p.outcome == PurchaseOutcome.purchased;
+      if (fresh && status == PlayBookStatus.owned) ref.read(analyticsProvider).event('book_purchased', {'product_id': p.productId});
       final message = switch (status) {
         PlayBookStatus.owned => fresh ? 'Thank you. It is now in your library.' : null,
         PlayBookStatus.pending => 'Google Play is still processing your payment. It appears in your library as soon as it clears.',
@@ -158,6 +160,7 @@ class BillingNotifier extends Notifier<BillingState> {
       ref.invalidate(planStatusProvider);
       ref.invalidate(accountProvider);
       final tier = playProductIds[p.productId];
+      if (p.outcome == PurchaseOutcome.purchased) ref.read(analyticsProvider).event('plan_purchased', {'product_id': p.productId, 'plan': (tier ?? status.effective).name});
       state = state.copyWith(
         busy: false,
         message: status.effective == Tier.free

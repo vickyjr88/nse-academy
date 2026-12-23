@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
+import '../analytics/analytics.dart';
 import '../../router.dart';
 import '../../state/providers.dart';
 import 'push_gateway.dart';
@@ -23,9 +25,17 @@ class PushState {
 
 const _prefKey = 'push.enabled';
 
-/// Where a tapped notification may take the member. The message carries the route, so only the app's own member
-/// screens are accepted: a crafted message cannot open anything else.
-bool isAllowedPushRoute(String r) => r.startsWith('/tools/') || r == '/advisers' || r.startsWith('/advisers/') || r.startsWith('/profile/') || r.startsWith('/hub/') || r == '/store' || r.startsWith('/store/') || r == '/library';
+/// Where a tapped notification may take the member. The message carries the route, so only the app's own screens are
+/// accepted: a crafted message cannot open anything else. The admin's announcement page offers only these (see the API's
+/// src/announcements/destinations.ts).
+/// The app's tabs: a notification goes to one instead of stacking it on top.
+const pushTabs = {'/home', '/learn', '/stocks', '/tools'};
+const _pushScreens = {'/advisers', '/store', '/library', '/glossary', '/notifications'};
+const _pushPrefixes = ['/tools/', '/advisers/', '/profile/', '/hub/', '/store/', '/stock/', '/article/', '/course/'];
+bool isAllowedPushRoute(String r) => !r.contains('..') && (pushTabs.contains(r) || _pushScreens.contains(r) || _pushPrefixes.any(r.startsWith));
+
+/// Lets a notification that arrives while the app is open show as a bar at the bottom of the screen.
+final pushMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
 /// Switching notifications on registers this phone's token with the server; off (or signing out) removes it. Nothing is
 /// registered until the member turns them on.
@@ -37,8 +47,8 @@ class PushNotifier extends Notifier<PushState> {
     final gw = ref.watch(pushGatewayProvider);
     final subs = <StreamSubscription<dynamic>>[
       gw.tokenRefreshed.listen((t) => _register(t)),
-      gw.tapped.listen(_open),
-      gw.arrived.listen((_) => ref.invalidate(unreadProvider)),
+      gw.tapped.listen(_opened),
+      gw.arrived.listen(_arrived),
     ];
     ref.onDispose(() {
       for (final s in subs) {
@@ -58,12 +68,39 @@ class PushNotifier extends Notifier<PushState> {
     state = state.copyWith(supported: ok, enabled: ok && (ref.read(sharedPrefsProvider).getBool(_prefKey) ?? false));
     if (!ok) return;
     final launched = await _gw.launchedFrom();
-    if (launched != null) Future<void>.delayed(const Duration(milliseconds: 600), () => _open(launched));
+    if (launched != null) Future<void>.delayed(const Duration(milliseconds: 600), () => _opened(launched));
+  }
+
+  void _opened(PushTap tap) {
+    ref.read(analyticsProvider).event('notification_open', {
+      'route': tap.route,
+      if (tap.type != null) 'type': tap.type!,
+      if (tap.campaignId != null) 'campaign_id': tap.campaignId!,
+    });
+    _open(tap.route);
   }
 
   void _open(String route) {
     if (route.isEmpty || !isAllowedPushRoute(route)) return;
-    ref.read(routerProvider).push(route);
+    // A tab is gone to, not stacked: the tabs are the app's top level.
+    if (pushTabs.contains(route)) {
+      ref.read(routerProvider).go(route);
+    } else {
+      ref.read(routerProvider).push(route);
+    }
+  }
+
+  void _arrived(PushArrival a) {
+    ref.invalidate(unreadProvider);
+    ref.invalidate(notificationsProvider);
+    if (a.title.isEmpty && a.body.isEmpty) return;
+    ref.read(analyticsProvider).event('notification_shown_in_app', {if (a.campaignId != null) 'campaign_id': a.campaignId!});
+    pushMessengerKey.currentState?.showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      duration: const Duration(seconds: 6),
+      content: Text(a.body.isEmpty ? a.title : '${a.title}\n${a.body}', maxLines: 3, overflow: TextOverflow.ellipsis),
+      action: isAllowedPushRoute(a.route) ? SnackBarAction(label: 'Open', onPressed: () => _opened(PushTap(a.route, campaignId: a.campaignId))) : null,
+    ));
   }
 
   Future<void> _refresh() async {
@@ -94,6 +131,7 @@ class PushNotifier extends Notifier<PushState> {
       }
       await ref.read(memberRepositoryProvider).registerDevice(t);
       await ref.read(sharedPrefsProvider).setBool(_prefKey, true);
+      ref.read(analyticsProvider).event('notifications_on');
       state = state.copyWith(busy: false, enabled: true, message: 'Notifications are on for this phone.');
     } on ApiException catch (e) {
       state = state.copyWith(busy: false, message: e.statusCode == 401 ? 'Please sign in again.' : e.message);
@@ -106,6 +144,7 @@ class PushNotifier extends Notifier<PushState> {
     state = state.copyWith(busy: true, clearMessage: true);
     await _unregister();
     await ref.read(sharedPrefsProvider).setBool(_prefKey, false);
+    ref.read(analyticsProvider).event('notifications_off');
     state = state.copyWith(busy: false, enabled: false, message: 'Notifications are off for this phone.');
   }
 

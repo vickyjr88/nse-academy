@@ -84,7 +84,10 @@ export default function PrivacyPage() {
             (a token from Google&rsquo;s Firebase Cloud Messaging, which we keep so we can reach that phone, and which is removed
             when you turn notifications off or sign out). When you choose to import a CDS statement, Android shows its own file
             chooser and the app receives only the file you pick. It does not use your location, contacts, camera, microphone or
-            advertising ID, and it has no advertising or analytics software in it. Like
+            advertising ID, and it has no advertising software in it. It uses Google Analytics for Firebase to count which
+            screens and features are used (for example that a lesson was finished or a plan bought), linked to your account
+            number and plan but never to what you type, your holdings or your money. You can turn this off with &ldquo;Share app
+            usage&rdquo; in My account. Like
             any internet service, our servers see your IP address and the app version when the app requests content, and
             keep routine technical logs for security and fault-finding.
           </p>
@@ -96,6 +99,11 @@ export default function PrivacyPage() {
             <li>
               To send service messages: receipts, password resets and, for members whose plan includes them, the portfolio
               and price alerts you turned on.
+            </li>
+            <li>
+              To put news about NSE Academy (new courses, features and reminders) in your notification inbox, and on your
+              phone if you turned notifications on. Turning off tips and reminders in your account settings stops the
+              reminders, and notifications on a phone stop when you switch them off in My account.
             </li>
             <li>
               To send the evening market digest and learning emails. The evening digest is on for every account; you can
@@ -114,7 +122,8 @@ export default function PrivacyPage() {
             <li>Brevo, to deliver email. We keep a suppression list so we stop writing to addresses that bounce or unsubscribe.</li>
             <li>Our hosting provider, where the database and servers run.</li>
             <li>
-              On the website only, Google Analytics, which measures visits in aggregate. The mobile app does not use it.
+              Google Analytics, which measures visits to the website in aggregate, and Google Analytics for Firebase, which
+              counts how the mobile app is used unless you turn &ldquo;Share app usage&rdquo; off in My account.
             </li>
           </ul>
           <p className="mt-4">

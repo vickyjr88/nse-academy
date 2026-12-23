@@ -22,6 +22,7 @@ import '../data/repositories/content_repository.dart';
 import '../data/repositories/market_repository.dart';
 import '../data/repositories/member_repository.dart';
 import '../data/repositories/store_repository.dart';
+import '../features/analytics/analytics.dart';
 
 // ---- plumbing (overridden in main() and in tests)
 
@@ -109,7 +110,10 @@ class ProgressNotifier extends Notifier<LearningProgress> {
     _set(state.copyWith(lastRead: LastRead(kind: 'lesson', key: '${lesson.id}', title: lesson.title, progress: p, minutesLeft: ((1 - p) * lesson.minutes).ceil().clamp(0, 999), courseId: courseId)));
   }
 
-  void completeLesson(int id) => _set(state.touchDay(DateTime.now()).copyWith(lessonsDone: {...state.lessonsDone, id}));
+  void completeLesson(int id) {
+    if (!state.lessonsDone.contains(id)) ref.read(analyticsProvider).event('lesson_complete', {'lesson_id': id});
+    _set(state.touchDay(DateTime.now()).copyWith(lessonsDone: {...state.lessonsDone, id}));
+  }
 
   /// Returns whether the article is now bookmarked.
   bool toggleBookmark(Article a) {
@@ -128,6 +132,7 @@ class ProgressNotifier extends Notifier<LearningProgress> {
   /// Records today's quiz answer. Returns whether it was right.
   bool answerQuiz(QuizQuestion q, int chosen, DateTime today) {
     final right = chosen == q.correct;
+    ref.read(analyticsProvider).event('quiz_answer', {'correct': right ? 1 : 0});
     _set(state.touchDay(today).copyWith(
       quizToday: (day: today.toIso8601String().substring(0, 10), id: q.id, chosen: chosen),
       quizzesPassed: right ? {...state.quizzesPassed, q.id} : state.quizzesPassed,
@@ -160,11 +165,13 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
 
   Future<void> signIn(String email, String password) async {
     final s = await ref.read(authRepositoryProvider).signIn(email, password);
+    ref.read(analyticsProvider).event('login', {'method': 'email'});
     state = AsyncData(AuthState(session: s));
   }
 
   Future<void> register({required String name, required String email, required String password, String? referralCode}) async {
     final s = await ref.read(authRepositoryProvider).register(name: name, email: email, password: password, referralCode: referralCode);
+    ref.read(analyticsProvider).event('sign_up', {'method': 'email', 'referred': referralCode == null || referralCode.isEmpty ? 0 : 1});
     state = AsyncData(AuthState(session: s));
   }
 
@@ -331,11 +338,11 @@ final membersLessonProvider = FutureProvider.autoDispose.family<MembersLesson, S
   return ref.watch(storeRepositoryProvider).membersLesson(documentId);
 });
 
-/// Unread notification count for the badge. 0 when signed out or below the plan that has alerts.
+/// Unread notification count for the badge. 0 when signed out. Every member has an inbox (announcements reach free
+/// members too); price alerts are the part that needs a paid plan.
 final unreadProvider = FutureProvider.autoDispose<int>((ref) async {
-  final tier = ref.watch(tierProvider);
   ref.watch(_memberIdProvider);
-  if (!tier.atLeast(Tier.intermediary)) return 0;
+  if (!(ref.watch(authProvider).value?.signedIn ?? false)) return 0;
   try {
     return await ref.watch(memberRepositoryProvider).unreadCount();
   } catch (_) {

@@ -11,6 +11,7 @@ import '../../data/models/member.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/member_widgets.dart';
+import '../analytics/analytics.dart';
 import '../push/push_controller.dart';
 
 /// The signed-in member's own details. Free for every account. Plan and renewal date are shown for information only:
@@ -142,9 +143,19 @@ class _BodyState extends ConsumerState<_Body> {
           padding: EdgeInsets.zero,
           child: SwitchListTile(
             title: Text('Notifications on this phone', style: AppText.body(c.textPrimary)),
-            subtitle: Text('Price alerts, adviser replies and Portfolio Watch. Turn them off here at any time.', style: AppText.caption(c.textSecondary)),
+            subtitle: Text('Price alerts, adviser replies, Portfolio Watch and news from NSE Academy. Turn them off here at any time.', style: AppText.caption(c.textSecondary)),
             value: ref.watch(pushProvider.select((p) => p.enabled)),
             onChanged: ref.watch(pushProvider.select((p) => p.busy)) ? null : (v) => v ? ref.read(pushProvider.notifier).enable() : ref.read(pushProvider.notifier).disable(),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SurfaceCard(
+          padding: EdgeInsets.zero,
+          child: SwitchListTile(
+            title: Text('Share app usage', style: AppText.body(c.textPrimary)),
+            subtitle: Text('Which screens and features get used, through Google Analytics, so we know what to improve. Never what you type, your money or your holdings.', style: AppText.caption(c.textSecondary)),
+            value: ref.watch(analyticsConsentProvider),
+            onChanged: (v) => ref.read(analyticsConsentProvider.notifier).set(v),
           ),
         ),
       ],

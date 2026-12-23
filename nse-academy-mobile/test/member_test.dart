@@ -13,7 +13,9 @@ import 'package:nse_academy/data/models/member.dart';
 import 'package:nse_academy/data/repositories/auth_repository.dart';
 import 'package:nse_academy/features/profile/account_screen.dart';
 import 'package:nse_academy/features/push/push_controller.dart';
+import 'package:nse_academy/features/push/inbox.dart';
 import 'package:nse_academy/features/push/push_gateway.dart';
+import 'package:nse_academy/features/learn/learn_screen.dart';
 import 'package:nse_academy/features/tools/profiler_screen.dart';
 import 'package:nse_academy/features/tools/tools_screen.dart';
 import 'package:nse_academy/state/providers.dart';
@@ -52,7 +54,8 @@ class FakePush implements PushGateway {
   FakePush({this.isSupported = true, this.allow = true});
   final bool isSupported;
   final bool allow;
-  final taps = StreamController<String>.broadcast();
+  final taps = StreamController<PushTap>.broadcast();
+  final arrivals = StreamController<PushArrival>.broadcast();
   bool forgot = false;
   @override
   Future<bool> get supported async => isSupported;
@@ -65,11 +68,11 @@ class FakePush implements PushGateway {
   @override
   Stream<String> get tokenRefreshed => const Stream.empty();
   @override
-  Stream<String> get tapped => taps.stream;
+  Stream<PushTap> get tapped => taps.stream;
   @override
-  Future<String?> launchedFrom() async => null;
+  Future<PushTap?> launchedFrom() async => null;
   @override
-  Stream<void> get arrived => const Stream.empty();
+  Stream<PushArrival> get arrived => arrivals.stream;
 }
 
 /// What the fake adviser endpoints remember between calls.
@@ -146,8 +149,14 @@ Future<http.Response> Function(http.Request) _server({String tier = 'premium', L
     if (p == '/portfolio-watch') return gate('premium', {'enabled': false, 'result': {'valueKes': 2850, 'dayChangeKes': 50, 'dayChangePct': 1.8}, 'fresh': [{'kind': 'TAKE_PROFIT', 'ticker': 'SCOM', 'key': 'k', 'text': 'SCOM is up 42% on your cost.'}]});
     if (p == '/allocation') return gate('intermediary', {'valueKes': 2850, 'rows': [{'ticker': 'SCOM', 'sector': 'Telecom', 'quantity': 100, 'price': 28.5, 'valueKes': 2850, 'weightPct': 100}], 'sectors': [{'sector': 'Telecom', 'valueKes': 2850, 'weightPct': 100, 'tickers': ['SCOM']}], 'unpriced': [], 'notes': [], 'targets': []});
     if (p == '/alerts' && r.method == 'GET') return gate('intermediary', [{'id': 'a1', 'ticker': 'SCOM', 'targetPrice': 30.0, 'direction': 'ABOVE', 'status': 'pending'}]);
-    if (p == '/notifications') return gate('intermediary', <Object>[]);
-    if (p == '/notifications/unread-count') return gate('intermediary', {'count': 2});
+    // Every signed-in member has an inbox; only price alerts need a paid plan.
+    if (p == '/notifications') {
+      return gate('free', [
+        {'id': 'n1', 'type': 'ANNOUNCEMENT', 'title': 'New derivatives course', 'body': 'Six short lessons on futures.', 'read': false, 'link': '/dashboard/learn', 'createdAt': '2026-12-20T09:00:00.000Z'},
+      ]);
+    }
+    if (p == '/notifications/unread-count') return gate('free', {'count': 2});
+    if (p.startsWith('/notifications/') && p.endsWith('/read')) return gate('free', {'id': 'n1', 'read': true});
     if (p == '/brokers') return _json([{'id': 'b1', 'name': 'Faida Investment Bank', 'feePercent': 1.8, 'cdsRequired': true}]);
     if (p == '/public/research') return _json([]);
     if (p == '/public/model-portfolios') return _json({'note': 'Examples only.', 'data': []});
@@ -621,7 +630,7 @@ void main() {
     testWidgets('tapping a notification opens the screen it names', (tester) async {
       final gw = FakePush();
       await _launch(tester, server: _server(tier: 'free', adv: _Advisers()), signedIn: true, overrides: [pushGatewayProvider.overrideWithValue(gw)]);
-      gw.taps.add('/advisers/insights');
+      gw.taps.add(const PushTap('/advisers/insights'));
       await tester.pumpAndSettle();
       expect(find.text('Adviser insights'), findsOneWidget);
       expect(find.text('Why I like Safaricom'), findsOneWidget);
@@ -630,18 +639,60 @@ void main() {
     testWidgets('a notification that names a screen outside the member area is ignored', (tester) async {
       final gw = FakePush();
       await _launch(tester, server: _server(tier: 'free'), signedIn: true, overrides: [pushGatewayProvider.overrideWithValue(gw)]);
-      gw.taps.add('/signin');
+      gw.taps.add(const PushTap('/signin'));
       await tester.pumpAndSettle();
       expect(find.text('Sign in'), findsNothing);
     });
 
-    test('only the app\'s own member screens are allowed as a notification target', () {
-      for (final ok in ['/tools/alerts', '/tools/portfolio', '/advisers', '/advisers/questions/q1', '/profile/account']) {
+    test('only the app\'s own screens are allowed as a notification target', () {
+      for (final ok in ['/tools/alerts', '/tools/portfolio', '/advisers', '/advisers/questions/q1', '/profile/account', '/home', '/learn', '/stocks', '/tools', '/glossary', '/notifications', '/course/3', '/stock/SCOM']) {
         expect(isAllowedPushRoute(ok), isTrue, reason: ok);
       }
-      for (final bad in ['', '/signin', '/onboarding', 'https://evil.example', '//evil', '/toolsx']) {
+      for (final bad in ['', '/signin', '/onboarding', 'https://evil.example', '//evil', '/toolsx', '/homex', '/tools/../signin']) {
         expect(isAllowedPushRoute(bad), isFalse, reason: bad);
       }
+    });
+
+    testWidgets('an announcement tap on a tab goes to that tab', (tester) async {
+      final gw = FakePush();
+      await _launch(tester, server: _server(tier: 'free'), signedIn: true, overrides: [pushGatewayProvider.overrideWithValue(gw)]);
+      gw.taps.add(const PushTap('/learn', campaignId: 'c1', type: 'ANNOUNCEMENT'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LearnScreen), findsOneWidget);
+    });
+
+    testWidgets('a notification that arrives while the app is open shows at the bottom with Open', (tester) async {
+      final gw = FakePush();
+      await _launch(tester, server: _server(tier: 'free', adv: _Advisers()), signedIn: true, overrides: [pushGatewayProvider.overrideWithValue(gw)]);
+      gw.arrivals.add(const PushArrival(title: 'Amina replied', body: 'About Safaricom', route: '/advisers/insights'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('Amina replied'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Open'));
+      await tester.pumpAndSettle();
+      expect(find.text('Adviser insights'), findsOneWidget);
+    });
+
+    testWidgets('a free member has the bell on Home and an inbox with announcements', (tester) async {
+      final seen = <http.Request>[];
+      await _launch(tester, server: _server(tier: 'free', seen: seen), signedIn: true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Notifications, 2 unread'));
+      await tester.pumpAndSettle();
+      expect(find.text('New derivatives course'), findsOneWidget);
+      await tester.tap(find.text('New derivatives course'));
+      await tester.pumpAndSettle();
+      expect(seen.any((r) => r.url.path == '/notifications/n1/read' && r.method == 'PATCH'), isTrue);
+      expect(find.byType(LearnScreen), findsOneWidget);
+    });
+
+    test('a website link in a notification opens the matching app screen', () {
+      expect(appRouteForLink('/dashboard/learn?utm_source=nudge&utm_medium=in_app'), '/learn');
+      expect(appRouteForLink('https://nseacademy.co.ke/dashboard/billing?plan=premium'), '/profile/plan');
+      expect(appRouteForLink('/dashboard/learn/courses/3'), '/learn');
+      expect(appRouteForLink(null, type: 'PRICE_ALERT'), '/tools/alerts');
+      expect(appRouteForLink('/somewhere-else'), isNull);
     });
   });
 }

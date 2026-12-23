@@ -37,6 +37,7 @@ import 'features/tools/picks_screen.dart';
 import 'features/tools/portfolio_screen.dart';
 import 'features/tools/profiler_screen.dart';
 import 'features/tools/research_screens.dart';
+import 'features/push/inbox.dart';
 import 'features/tools/tools_screen.dart';
 import 'features/tools/trade_form.dart';
 import 'features/tools/watchlist_screen.dart';
@@ -91,6 +92,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/signin', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/bookmarks', builder: (_, _) => const BookmarksScreen()),
       GoRoute(path: '/glossary', builder: (_, _) => const GlossaryScreen()),
+      GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/profile/account', builder: (_, _) => const AccountScreen()),
       GoRoute(path: '/profile/organisation', builder: (_, _) => const OrganisationScreen()),
       GoRoute(path: '/profile/plan', builder: (_, _) => const PlansScreen()),

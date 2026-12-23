@@ -452,10 +452,13 @@ model Notification {
   body      String
   link      String?
   read      Boolean  @default(false)
+  // Set when the notification came from an admin announcement (NotificationCampaign).
+  campaignId String?
   createdAt DateTime @default(now())
 
   @@index([userId, read])
   @@index([userId, createdAt])
+  @@index([campaignId])
 }
 
 // A phone that has push notifications switched on (see PushService). One row per FCM registration token.
@@ -1220,4 +1223,33 @@ model ReengagementConfig {
   disabledRules      String[] @default([])
   updatedAt          DateTime @updatedAt
   updatedBy          String?
+}
+
+// An announcement an admin sent from the CMS (Marketing > App notifications): one in-app notification per member in the
+// audience, and a push to every phone of theirs that has notifications switched on.
+model NotificationCampaign {
+  id            String    @id @default(cuid())
+  title         String
+  body          String
+  // Where a tap lands: the app's screen and the website's page.
+  appRoute      String
+  webLink       String?
+  // { kind: all | tier | tag | behaviour | app, value?, skipOptedOut }
+  audience      Json
+  audienceLabel String
+  channels      String[] // in_app | push
+  status        String    @default("sending") // sending | sent | failed
+  test          Boolean   @default(false)
+  members       Int       @default(0)
+  inApp         Int       @default(0)
+  pushDevices   Int       @default(0)
+  pushSent      Int       @default(0)
+  pushFailed    Int       @default(0)
+  readCount     Int       @default(0)
+  error         String?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  finishedAt    DateTime?
+
+  @@index([createdAt])
 }

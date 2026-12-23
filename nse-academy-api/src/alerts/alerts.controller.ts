@@ -38,6 +38,18 @@ export class AlertsController {
   deleteAlert(@Req() req: { user: { id: string } }, @Param('id') id: string) {
     return this.alerts.deleteAlert(req.user.id, id);
   }
+}
+
+/**
+ * The member's notification inbox (the bell on the website, the inbox in the app). Every signed-in member has one:
+ * announcements reach free members too, so this is not behind the paid plan like price alerts are.
+ */
+@ApiTags('notifications')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller()
+export class NotificationsController {
+  constructor(private alerts: AlertsService) {}
 
   @Get('notifications')
   @ApiOperation({ summary: 'List the current user notifications' })

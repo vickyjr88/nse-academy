@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tints the small notification icon (the brand green, as in lib/core/theme.dart). -->
+    <color name="notification_color">#0A6E3D</color>
+</resources>

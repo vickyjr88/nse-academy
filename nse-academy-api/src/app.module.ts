@@ -51,6 +51,7 @@ import { CorporateActionsModule } from './corporate-actions/corporate-actions.mo
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ReengagementModule } from './reengagement/reengagement.module';
+import { AnnouncementsModule } from './announcements/announcements.module';
 import { ReengagementSignalsModule } from './reengagement/signals.service';
 
 @Module({
@@ -66,6 +67,7 @@ import { ReengagementSignalsModule } from './reengagement/signals.service';
     PrismaModule,
     ReengagementSignalsModule,
     ReengagementModule,
+    AnnouncementsModule,
     AuthModule,
     UsersModule,
     ProfilerModule,

@@ -1,8 +1,26 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+
+import '../../core/firebase_setup.dart';
+
+/// A notification the member tapped: the in-app route it opens, and the announcement it belongs to, if any.
+class PushTap {
+  const PushTap(this.route, {this.campaignId, this.type});
+  final String route;
+  final String? campaignId;
+  final String? type;
+}
+
+/// A notification that arrived while the app was open (Android shows nothing by itself then).
+class PushArrival {
+  const PushArrival({required this.title, required this.body, required this.route, this.campaignId});
+  final String title;
+  final String body;
+  final String route;
+  final String? campaignId;
+}
 
 /// Push notifications behind a seam, so the rest of the app (and its tests) never touch Firebase directly.
 abstract class PushGateway {
@@ -15,14 +33,14 @@ abstract class PushGateway {
   Future<void> forgetToken();
   Stream<String> get tokenRefreshed;
 
-  /// The in-app route of a notification the member tapped while the app was in the background.
-  Stream<String> get tapped;
+  /// A notification the member tapped while the app was in the background.
+  Stream<PushTap> get tapped;
 
-  /// The route of the notification that launched the app from closed, if any.
-  Future<String?> launchedFrom();
+  /// The notification that launched the app from closed, if any.
+  Future<PushTap?> launchedFrom();
 
   /// A notification arrived while the app was open.
-  Stream<void> get arrived;
+  Stream<PushArrival> get arrived;
 }
 
 class NoPush implements PushGateway {
@@ -38,11 +56,11 @@ class NoPush implements PushGateway {
   @override
   Stream<String> get tokenRefreshed => const Stream.empty();
   @override
-  Stream<String> get tapped => const Stream.empty();
+  Stream<PushTap> get tapped => const Stream.empty();
   @override
-  Future<String?> launchedFrom() async => null;
+  Future<PushTap?> launchedFrom() async => null;
   @override
-  Stream<void> get arrived => const Stream.empty();
+  Stream<PushArrival> get arrived => const Stream.empty();
 }
 
 // The classic registration token is what the server sends to (FCM HTTP v1 `message.token`). firebase_messaging 17 marks
@@ -59,12 +77,7 @@ class FirebasePushGateway implements PushGateway {
   Future<FirebaseMessaging?> _messaging() async {
     if (_tried) return _m;
     _tried = true;
-    try {
-      await Firebase.initializeApp(); // reads android/app/google-services.json; throws when the app was built without it
-      _m = FirebaseMessaging.instance;
-    } catch (_) {
-      _m = null;
-    }
+    _m = await FirebaseSetup.ensure() ? FirebaseMessaging.instance : null;
     return _m;
   }
 
@@ -91,23 +104,29 @@ class FirebasePushGateway implements PushGateway {
     if (m != null) yield* m.onTokenRefresh;
   }
 
+  static PushTap _tap(RemoteMessage msg) => PushTap('${msg.data['route'] ?? ''}', campaignId: msg.data['campaignId'] as String?, type: msg.data['type'] as String?);
+
   @override
-  Stream<String> get tapped async* {
+  Stream<PushTap> get tapped async* {
     if (await _messaging() == null) return;
-    yield* FirebaseMessaging.onMessageOpenedApp.map((msg) => '${msg.data['route'] ?? ''}');
+    yield* FirebaseMessaging.onMessageOpenedApp.map(_tap);
   }
 
   @override
-  Future<String?> launchedFrom() async {
+  Future<PushTap?> launchedFrom() async {
     final m = await _messaging();
     final msg = await m?.getInitialMessage();
-    final r = msg?.data['route'];
-    return r is String ? r : null;
+    return msg == null ? null : _tap(msg);
   }
 
   @override
-  Stream<void> get arrived async* {
+  Stream<PushArrival> get arrived async* {
     if (await _messaging() == null) return;
-    yield* FirebaseMessaging.onMessage.map((_) {});
+    yield* FirebaseMessaging.onMessage.map((msg) => PushArrival(
+          title: msg.notification?.title ?? '',
+          body: msg.notification?.body ?? '',
+          route: '${msg.data['route'] ?? ''}',
+          campaignId: msg.data['campaignId'] as String?,
+        ));
   }
 }

@@ -8,6 +8,7 @@ import '../../data/models/member.dart';
 import '../../state/providers.dart';
 import '../../widgets/common.dart';
 import '../../widgets/member_widgets.dart';
+import '../push/inbox.dart';
 
 /// Opens the "new alert" sheet, or the "edit" one for [edit]. `price` pre-fills the target with the current price.
 Future<void> showAlertSheet(BuildContext context, WidgetRef ref, {String? ticker, double? price, PriceAlert? edit}) async {
@@ -117,7 +118,7 @@ class AlertsScreen extends ConsumerWidget {
           title: 'Price alerts',
           icon: Icons.notifications_active_rounded,
           pitch: const ['Pick a stock and a price. We note it in your inbox the moment the price crosses it.', 'Works for rises and falls.', 'Your inbox keeps every alert so you can catch up later.'],
-          child: const TabBarView(children: [_AlertList(), _Inbox()]),
+          child: const TabBarView(children: [_AlertList(), NotificationInbox(emptyBody: 'Alerts and portfolio notes land here.')]),
         ),
       ),
     );
@@ -173,62 +174,3 @@ class _AlertList extends ConsumerWidget {
   }
 }
 
-class _Inbox extends ConsumerWidget {
-  const _Inbox();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.c;
-    void refresh() {
-      ref.invalidate(notificationsProvider);
-      ref.invalidate(unreadProvider);
-    }
-
-    return MemberAsync<List<AppNotification>>(
-      value: ref.watch(notificationsProvider),
-      onRetry: refresh,
-      builder: (items) {
-        if (items.isEmpty) return const SingleChildScrollView(child: EmptyState(icon: Icons.inbox_rounded, title: 'Your inbox is empty', body: 'Alerts and portfolio notes land here.'));
-        final unread = items.where((n) => !n.read).length;
-        return RefreshIndicator(
-          onRefresh: () async => refresh(),
-          child: ListView(padding: const EdgeInsets.fromLTRB(Gap.screen, 4, Gap.screen, 32), children: [
-            if (unread > 0)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () async {
-                    final ok = await runAction(context, () => ref.read(memberRepositoryProvider).markAllRead());
-                    if (ok) refresh();
-                  },
-                  child: Text('Mark all $unread as read'),
-                ),
-              ),
-            for (final n in items)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Tappable(
-                  onTap: () async {
-                    if (n.read) return;
-                    final ok = await runAction(context, () => ref.read(memberRepositoryProvider).markRead(n.id));
-                    if (ok) refresh();
-                  },
-                  child: SurfaceCard(
-                    color: n.read ? null : c.primarySurface,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        if (!n.read) Container(width: 8, height: 8, margin: const EdgeInsets.only(right: 8), decoration: BoxDecoration(color: c.primary, shape: BoxShape.circle)),
-                        Expanded(child: Text(n.title, style: AppText.bodySmall(c.textPrimary).copyWith(fontWeight: FontWeight.w700))),
-                        Text(formatShortDate(n.at), style: AppText.caption(c.textMuted)),
-                      ]),
-                      if (n.body.isNotEmpty) ...[const SizedBox(height: 4), Text(n.body, style: AppText.bodySmall(c.textSecondary))],
-                    ]),
-                  ),
-                ),
-              ),
-          ]),
-        );
-      },
-    );
-  }
-}

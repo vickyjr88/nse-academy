@@ -1,4 +1,23 @@
-# Push notifications: set-up and how they work
+# Push notifications and analytics: set-up and how they work
+
+**Firebase project:** `nse-academy-72be3` ("NSE Academy"), Android app `net.vitaldigitalmedia.nse_academy`, Google Analytics
+enabled, Google Play linked, Cloud Messaging API (V1) enabled. The same `google-services.json` turns on push and analytics.
+
+## Analytics (from 1.4.0)
+
+`lib/features/analytics/analytics.dart` logs, through Google Analytics for Firebase: each screen by its route pattern, and the
+events `login`, `sign_up`, `lesson_complete`, `quiz_answer`, `plan_purchased`, `book_purchased`, `notifications_on`/`off`,
+`notification_open` (with `campaign_id` for announcements) and `notification_shown_in_app`. The user id is the member's
+account id and the `plan` user property their plan; never names, emails, holdings or anything typed. "Share app usage" in My
+account turns collection off. Without `google-services.json` in the build every call is a no-op.
+
+## Announcements from the admin
+
+CMS > Marketing > **App notifications** sends a title, a message and a tap destination to all members, a plan, a tag, a
+behaviour segment (the re-engagement rules) or members with notifications on. Each member gets an in-app notification (the
+bell on the website, the bell on Home in the app) and a push on every phone they switched on. Test on your own account first;
+the send checks the audience size again and refuses the same title twice in 10 minutes. API: `src/announcements`.
+Pushes use the Android channel `nse_updates` ("Updates and alerts"), created in `MainActivity.kt`.
 
 Push is **built but switched off** until you connect a Firebase project. Without the steps below the app builds and runs as
 before; the "Notifications on this phone" switch in My account simply does not appear.

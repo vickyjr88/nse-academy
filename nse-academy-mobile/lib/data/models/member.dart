@@ -594,13 +594,25 @@ class PriceAlert {
 List<PriceAlert> parseAlerts(dynamic json) => _list(json).map(PriceAlert.fromJson).toList();
 
 class AppNotification {
-  const AppNotification({required this.id, required this.title, required this.body, required this.read, required this.at});
+  const AppNotification({required this.id, required this.title, required this.body, required this.read, required this.at, this.type = '', this.link});
   final String id;
   final String title;
   final String body;
   final bool read;
   final DateTime at;
-  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(id: _s(j['id']), title: _s(j['title']), body: _s(j['body']), read: j['read'] == true, at: _t(j['createdAt']));
+  final String type;
+
+  /// The website page it points to (the inbox maps it to the app's own screen).
+  final String? link;
+  factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
+        id: _s(j['id']),
+        title: _s(j['title']),
+        body: _s(j['body']),
+        read: j['read'] == true,
+        at: _t(j['createdAt']),
+        type: _s(j['type']),
+        link: j['link'] is String && (j['link'] as String).isNotEmpty ? j['link'] as String : null,
+      );
 }
 
 List<AppNotification> parseNotifications(dynamic json) => _list(json).map(AppNotification.fromJson).toList();
